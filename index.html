@@ -1,0 +1,3279 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>リフォーム工事 段取り・工程管理ガントチャート</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+    }
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+    }
+    .sticky-corner {
+      position: sticky;
+      left: 0;
+      top: 0;
+      z-index: 35;
+    }
+    .gantt-bar {
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .gantt-bar:active {
+      transform: scale(0.98);
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s ease-out;
+    }
+    @keyframes bellPulse {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(12deg); }
+      40% { transform: rotate(-10deg); }
+      60% { transform: rotate(6deg); }
+      80% { transform: rotate(-4deg); }
+    }
+    .animate-bell {
+      animation: bellPulse 2.2s infinite ease-in-out;
+      transform-origin: top center;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== 0. 社内専用ログイン認証オーバーレイ（外部アクセス遮断） ==================== -->
+  <div id="authGateOverlay" class="fixed inset-0 bg-slate-900/95 backdrop-blur-sm z-[100] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-slide-up select-text">
+      <div class="bg-gradient-to-r from-blue-700 to-blue-600 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-shield-halved text-xl"></i>
+          </div>
+          <div>
+            <span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold tracking-wider">社内専用・アクセス制限中</span>
+            <h1 class="text-base sm:text-lg font-bold mt-0.5">リフォーム工程・段取り管理</h1>
+          </div>
+        </div>
+        <p class="text-xs text-blue-100 mt-2 leading-relaxed">
+          社外からの閲覧・編集はブロックされています。社内発行のメールアドレスとパスワードでログインしてください。
+        </p>
+      </div>
+
+      <form id="staffLoginForm" onsubmit="event.preventDefault(); handleStaffLogin();" class="p-5 sm:p-6 space-y-4">
+        <div id="loginErrorBox" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-start gap-2">
+          <i class="fa-solid fa-circle-exclamation mt-0.5 shrink-0"></i>
+          <span id="loginErrorText">ログインに失敗しました</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">社内メールアドレス <span class="text-rose-500">*</span></label>
+          <input type="email" id="loginEmailInput" required autocomplete="email" placeholder="yamada@example.co.jp"
+                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">パスワード <span class="text-rose-500">*</span></label>
+          <input type="password" id="loginPasswordInput" required autocomplete="current-password" placeholder="••••••••"
+                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>社内システムへログイン</span>
+        </button>
+
+        <!-- Firebase 接続設定パネル（初回のみ展開・変更可能） -->
+        <div class="border-t border-slate-200 pt-3">
+          <button type="button" onclick="toggleFirebaseConfigSetup()" class="w-full flex items-center justify-between text-xs font-bold text-slate-600 hover:text-blue-600 py-1">
+            <span><i class="fa-solid fa-server mr-1 text-blue-600"></i>社内クラウド（Firebase）接続設定</span>
+            <span id="firebaseConfigBadge" class="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600">未設定</span>
+          </button>
+
+          <div id="firebaseConfigPanel" class="hidden mt-2.5 space-y-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+            <p class="text-[11px] text-slate-600 leading-relaxed">
+              Firebase コンソールの「プロジェクト設定 ＞ マイアプリ（ウェブ）」に表示される <code class="bg-white px-1 rounded border">firebaseConfig</code>（JSON形式）を貼り付けて保存してください。
+            </p>
+            <textarea id="firebaseConfigJsonInput" rows="4" placeholder='{"apiKey":"AIza...","authDomain":"...","projectId":"...","appId":"..."}'
+                      class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-[11px] font-mono focus:ring-2 focus:ring-blue-500"></textarea>
+            <div class="flex gap-2">
+              <button type="button" onclick="saveFirebaseConfigFromUI()" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">
+                クラウド設定を保存
+              </button>
+              <button type="button" onclick="enterOfflineDemoMode()" class="py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">
+                デモモードで試す
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 1. トップヘッダー ==================== -->
+  <header class="bg-white border-b border-slate-200 px-3 py-2.5 sm:px-5 flex items-center justify-between shrink-0 z-30 shadow-xs">
+    <div class="flex items-center gap-2 min-w-0 flex-1 pr-2">
+      <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+        <i class="fa-solid fa-helmet-safety text-base"></i>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <!-- 複数案件切り替えドロップダウン -->
+          <div class="relative min-w-0 max-w-[200px] sm:max-w-[330px]">
+            <select id="projectSelectorDropdown" onchange="switchActiveProject(this.value)" aria-label="案件を切り替え"
+                    class="w-full appearance-none bg-slate-100 hover:bg-slate-200/80 text-slate-900 font-bold text-xs sm:text-sm rounded-lg pl-2.5 pr-6 py-1 truncate focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+              <option value="proj_default">佐藤様邸 マンション全面リフォーム工事</option>
+            </select>
+            <i class="fa-solid fa-caret-down text-[10px] text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          </div>
+
+          <button onclick="openNewProjectDialog()" title="新規案件を追加" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-[11px] font-bold shrink-0 flex items-center gap-1 border border-blue-200">
+            <i class="fa-solid fa-folder-plus"></i>
+            <span class="hidden md:inline">新規案件</span>
+          </button>
+
+          <button onclick="openProjectModal()" aria-label="案件設定を編集" class="text-slate-400 hover:text-blue-600 p-1 rounded-lg active:bg-slate-100 shrink-0">
+            <i class="fa-solid fa-pen-to-square text-xs"></i>
+          </button>
+        </div>
+        <div class="flex items-center gap-2 mt-0.5">
+          <span id="cloudSyncStatusBadge" class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+            <i class="fa-solid fa-cloud-arrow-up text-[9px]"></i>
+            <span>保存先確認中</span>
+          </span>
+          <span id="loggedInUserEmailBadge" class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shrink-0 max-w-[160px] truncate">
+            <i class="fa-solid fa-user-check text-[9px]"></i>
+            <span id="loggedInUserEmailText">未ログイン</span>
+          </span>
+          <p id="headerProjectMeta" class="text-[11px] sm:text-xs text-slate-500 truncate">
+            担当: 山田（現場監督） / 基準日: 今日
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <!-- アラートベルボタン -->
+      <button onclick="openAlertDrawer()" aria-label="進捗アラート一覧" class="relative p-2.5 text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-xl transition">
+        <i id="headerBellIcon" class="fa-solid fa-bell text-sm"></i>
+        <span id="headerAlertBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs border border-white">
+          0
+        </span>
+      </button>
+
+      <button onclick="scrollToToday()" class="px-2.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 rounded-xl border border-rose-200 transition flex items-center gap-1">
+        <i class="fa-solid fa-location-crosshairs"></i>
+        <span class="hidden sm:inline">基準日</span>
+      </button>
+      <button onclick="openProjectModal()" aria-label="使い方マニュアル・ダウンロード" title="使い方マニュアル・ダウンロード" class="p-2.5 text-blue-600 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 rounded-xl border border-blue-200 transition">
+        <i class="fa-solid fa-book-open text-sm"></i>
+      </button>
+      <button onclick="openProjectModal()" class="p-2.5 text-slate-600 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-xl transition" title="案件設定・共有管理">
+        <i class="fa-solid fa-sliders text-sm"></i>
+      </button>
+      <button onclick="handleStaffLogout()" aria-label="ログアウト" title="ログアウト" class="p-2.5 text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:bg-rose-100 rounded-xl transition">
+        <i class="fa-solid fa-right-from-bracket text-sm"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 1.5. 進捗アラート通知バー ==================== -->
+  <div id="alertBannerBar" onclick="openAlertDrawer()" class="hidden px-3 py-1.5 sm:px-5 border-b flex items-center justify-between gap-2 shrink-0 cursor-pointer transition">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="alertBannerBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 bg-rose-600 text-white">
+        アラート
+      </span>
+      <p id="alertBannerText" class="text-xs font-bold truncate">
+        遅延・期限間近の工程があります
+      </p>
+    </div>
+    <div class="flex items-center gap-1 text-[11px] font-bold shrink-0">
+      <span>詳細確認</span>
+      <i class="fa-solid fa-chevron-right text-[10px]"></i>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 全体進捗＆次工程サマリーバー ==================== -->
+  <section class="bg-white border-b border-slate-200 px-3 py-2 sm:px-5 shrink-0">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <!-- 全体進捗ゲージ -->
+      <div class="flex items-center gap-3 flex-1">
+        <div class="min-w-0 flex-1">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <span class="font-semibold text-slate-600">全体進捗率</span>
+            <span class="font-bold text-blue-600"><span id="overallProgressText">0%</span> <span id="overallTaskCountText" class="text-slate-400 font-normal">(0/0工程)</span></span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="overallProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-slate-200 hidden sm:block"></div>
+        <div class="text-right shrink-0">
+          <div class="text-[10px] text-slate-400">段取り完了</div>
+          <div id="checklistSummaryText" class="text-xs font-bold text-emerald-600">0/0件</div>
+        </div>
+      </div>
+
+      <!-- シミュレーション基準日＆直近の要確認タスク -->
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+        <div class="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-xl px-2 py-1 text-[11px]">
+          <span class="text-slate-500 font-medium hidden md:inline">基準日検証:</span>
+          <button onclick="shiftSimDate(-1)" title="1日前へ" class="w-6 h-6 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold shadow-2xs flex items-center justify-center">
+            <i class="fa-solid fa-chevron-left text-[10px]"></i>
+          </button>
+          <span id="simCurrentDateLabel" class="font-bold text-slate-800 px-1.5 font-mono">今日</span>
+          <button onclick="shiftSimDate(1)" title="1日進める（遅延テスト）" class="w-6 h-6 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold shadow-2xs flex items-center justify-center">
+            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+          </button>
+          <button id="simResetBtn" onclick="resetSimDate()" class="hidden ml-0.5 px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-bold">
+            戻す
+          </button>
+        </div>
+
+        <div id="nextUrgentBox" onclick="focusUrgentTask()" class="bg-amber-50/90 border border-amber-200/80 rounded-xl px-2.5 py-1.5 flex items-center gap-2 cursor-pointer active:bg-amber-100 transition max-w-[260px] sm:max-w-xs">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+          <span class="text-[11px] font-semibold text-amber-800 shrink-0">次の段取り:</span>
+          <span id="nextUrgentTaskName" class="text-xs font-bold text-slate-800 truncate flex-1">確認中...</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-amber-600 shrink-0"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. ビュー切替＆フェーズフィルターバー ==================== -->
+  <nav class="bg-white border-b border-slate-200 px-3 py-2 sm:px-5 shrink-0 space-y-2">
+    <div class="flex items-center justify-between gap-1.5">
+      <!-- 4モード切替セグメントボタン -->
+      <div class="bg-slate-100 p-1 rounded-xl flex items-center flex-1">
+        <button id="tabGanttBtn" onclick="switchView('gantt')" class="flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white text-blue-600 shadow-xs transition flex items-center justify-center gap-1 whitespace-nowrap">
+          <i class="fa-solid fa-chart-gantt"></i>
+          <span>工程表</span>
+        </button>
+        <button id="tabChecklistBtn" onclick="switchView('checklist')" class="flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1 whitespace-nowrap">
+          <i class="fa-solid fa-list-check"></i>
+          <span>段取り</span>
+        </button>
+        <button id="tabTableBtn" onclick="switchView('table')" class="flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1 whitespace-nowrap">
+          <i class="fa-solid fa-table-list"></i>
+          <span>一覧表</span>
+        </button>
+        <button id="tabFormBtn" onclick="switchView('form')" class="flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1 whitespace-nowrap">
+          <i class="fa-brands fa-google"></i>
+          <span>進捗入力</span>
+        </button>
+      </div>
+
+      <!-- 新規工程追加ボタン -->
+      <button onclick="openTaskModal()" class="py-2 px-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1 shrink-0 transition">
+        <i class="fa-solid fa-plus"></i>
+        <span>追加</span>
+      </button>
+    </div>
+
+    <!-- フェーズ絞り込みチップ＆担当フィルター -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <button id="alertOnlyFilterBtn" onclick="toggleAlertOnlyFilter()" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition flex items-center gap-1">
+        <i class="fa-solid fa-triangle-exclamation text-[11px]"></i>
+        <span>アラートのみ</span>
+        <span id="alertFilterCount" class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-bold">0</span>
+      </button>
+      <div id="phaseFilterChips" class="flex items-center gap-1.5 shrink-0"></div>
+      <div class="ml-auto shrink-0 pl-1">
+        <select id="assigneeFilterSelect" onchange="applyFilters()" aria-label="担当者で絞り込み" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">担当: すべて</option>
+          <option value="営業">営業</option>
+          <option value="監督">現場監督</option>
+          <option value="解体">解体</option>
+          <option value="設備">設備・水道</option>
+          <option value="電気">電気</option>
+          <option value="大工">大工</option>
+          <option value="内装">内装</option>
+          <option value="美装">美装</option>
+          <option value="施主">施主確認</option>
+        </select>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== 4. メインコンテンツ領域 ==================== -->
+  <main class="flex-1 overflow-hidden relative flex flex-col">
+
+    <!-- 【ビューA】ガントチャートビュー -->
+    <div id="ganttViewPanel" class="flex-1 flex flex-col overflow-hidden bg-white">
+      <div class="bg-slate-50 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
+        <div class="flex items-center gap-3 overflow-x-auto no-scrollbar">
+          <span class="flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-xs bg-indigo-500 inline-block"></span>打合せ</span>
+          <span class="flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block"></span>着工前段取り</span>
+          <span class="flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block"></span>施工工事</span>
+          <span class="flex items-center gap-1 shrink-0"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>完了</span>
+          <span class="flex items-center gap-1 shrink-0 text-rose-600 font-bold"><span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span>遅延・超過</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0 ml-2">
+          <button onclick="changeDayWidth(-6)" aria-label="縮小" class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center justify-center">
+            <i class="fa-solid fa-magnifying-glass-minus text-xs"></i>
+          </button>
+          <button onclick="changeDayWidth(6)" aria-label="拡大" class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center justify-center">
+            <i class="fa-solid fa-magnifying-glass-plus text-xs"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="ganttScrollContainer" class="flex-1 overflow-auto relative">
+        <div id="ganttCanvasWrapper" class="inline-block min-w-full align-top">
+          <div class="flex sticky-header bg-slate-100 border-b border-slate-300 shadow-2xs">
+            <div class="w-40 sm:w-56 md:w-64 shrink-0 sticky-corner bg-slate-100 border-r border-slate-300 px-2.5 py-2 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">工程 / 段取り</span>
+              <span class="text-[10px] text-slate-400">タップ編集</span>
+            </div>
+            <div id="ganttTimelineHeader" class="flex"></div>
+          </div>
+          <div id="ganttRowsBody" class="divide-y divide-slate-200/80"></div>
+        </div>
+      </div>
+
+      <div id="ganttEmptyState" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+        <i class="fa-regular fa-calendar-xmark text-4xl mb-2"></i>
+        <p class="text-sm font-semibold">該当する工程がありません</p>
+        <p class="text-xs mt-1">フィルターを「全フェーズ」に戻すか、右上の「＋追加」から工程を登録してください。</p>
+      </div>
+    </div>
+
+    <!-- 【ビューB】段取りリスト＆現場チェックリストビュー -->
+    <div id="checklistViewPanel" class="hidden flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 bg-slate-50 pb-24">
+      <div id="checklistContainer" class="max-w-3xl mx-auto space-y-4"></div>
+    </div>
+
+    <!-- 【ビューC】一覧表ビュー -->
+    <div id="tableViewPanel" class="hidden flex-1 flex flex-col overflow-hidden bg-white">
+      <div class="bg-slate-50 border-b border-slate-200 px-3 py-2 sm:px-5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-800"><i class="fa-solid fa-table-list text-blue-600 mr-1"></i>工程・段取り・アラート一覧表</span>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">（行タップで詳細・進捗更新）</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="copySheetFormattedTsv()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-2xs">
+            <i class="fa-solid fa-copy"></i>
+            <span>スプレッドシート貼付用コピー</span>
+          </button>
+          <button onclick="exportCSV()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1">
+            <i class="fa-solid fa-file-csv text-emerald-600"></i>
+            <span>CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-auto">
+        <table class="min-w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-100 text-slate-600 font-bold border-b border-slate-300 sticky top-0 z-10">
+            <tr>
+              <th class="px-3 py-2.5 whitespace-nowrap">判定</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">フェーズ</th>
+              <th class="px-3 py-2.5 min-w-[180px]">工程・抜き出し段取り</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">担当</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">予定期間</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">進捗</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">段取り消化</th>
+              <th class="px-3 py-2.5 min-w-[140px]">現場メモ</th>
+            </tr>
+          </thead>
+          <tbody id="masterTableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 【ビューD】スマホ進捗入力＆Googleフォーム・スプレッドシート連携ビュー -->
+    <div id="formViewPanel" class="hidden flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50 pb-24">
+      <div class="max-w-2xl mx-auto space-y-4">
+
+        <!-- カード1: 工程表から自動抽出された段取り＆クイック進捗報告フォーム -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3.5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <div>
+              <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">スマホ完結・現場入力フォーム</span>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900 mt-1">段取り抜き出し＆進捗入力</h2>
+            </div>
+            <button onclick="switchView('table')" class="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1">
+              <span>一覧表を見る</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+            </button>
+          </div>
+
+          <div class="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-filter text-amber-600"></i>
+                工程表から抜き出した要対応段取り・抜け漏れ候補
+              </span>
+              <span class="text-[10px] text-amber-700">タップで選択</span>
+            </div>
+            <div id="extractedSetupList" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"></div>
+          </div>
+
+          <div class="space-y-3 pt-1">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">1. 報告する工程を選択</label>
+              <select id="quickFormTaskSelect" onchange="onQuickFormTaskChange()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"></select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">2. 抜き出された段取り項目をチェック（抜け・漏れ防止）</label>
+              <div id="quickFormChecklists" class="space-y-1.5"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                  <span>3. 現在の進捗率</span>
+                  <span id="quickFormProgressValue" class="text-blue-600">0%</span>
+                </div>
+                <input type="range" id="quickFormProgressRange" min="0" max="100" step="5" value="0"
+                       oninput="document.getElementById('quickFormProgressValue').textContent = this.value + '%'"
+                       class="w-full h-2 bg-slate-200 rounded-lg accent-blue-600 cursor-pointer" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">4. ステータス</label>
+                <select id="quickFormStatusSelect" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold">
+                  <option value="not_started">未着手</option>
+                  <option value="in_progress">進行中</option>
+                  <option value="waiting">要確認・承認待ち</option>
+                  <option value="done">完了（100%）</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">5. 現場報告メモ・引き継ぎ事項</label>
+              <input type="text" id="quickFormMemoInput" placeholder="例：粗品配布完了、402号室のみ明日朝再訪予定" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 select-text" />
+            </div>
+
+            <button type="button" onclick="submitQuickProgressForm()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-paper-plane"></i>
+              <span>進捗を反映・保存</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- カード2: Googleフォーム & 回答スプレッドシート連携設定 -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <i class="fa-brands fa-google text-emerald-600"></i>
+              Googleフォーム・回答スプレッドシート連携
+            </h3>
+            <span id="googleSyncStatusText" class="text-[11px] font-bold text-slate-500">未設定</span>
+          </div>
+
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Googleフォームと回答スプレッドシートのURLを設定すると、スマホからいつでもフォーム送信・シート確認ができ、抜け・漏れ発生時に自動メールアラートも送れます。
+          </p>
+
+          <div class="grid grid-cols-2 gap-2">
+            <a id="openGoogleFormBtn" href="https://docs.google.com/forms/" target="_blank" rel="noopener noreferrer"
+               class="py-2.5 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-up-right-from-square"></i>
+              <span>Googleフォームを開く</span>
+            </a>
+            <a id="openGoogleSheetBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer"
+               class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-table"></i>
+              <span>回答シートを開く</span>
+            </a>
+          </div>
+
+          <div class="space-y-2.5 pt-1 select-text">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Googleフォーム 回答用URL</label>
+              <input type="url" id="googleFormUrlInput" placeholder="https://docs.google.com/forms/d/e/.../viewform" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">回答スプレッドシート URL（一覧表）</label>
+              <input type="url" id="googleSheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/..." class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Google Apps Script (GAS) WebアプリURL（自動同期・メール通知用）</label>
+              <input type="url" id="gasWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">抜け・漏れアラート通知先メールアドレス</label>
+              <input type="email" id="alertEmailInput" placeholder="kantoku@example.com" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs" />
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="button" onclick="saveGoogleSyncFromUI()" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">
+                連携URL・設定を保存
+              </button>
+              <button type="button" onclick="pullFromGoogleSheet()" class="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>シートから最新進捗を取込</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-2.5">
+            <button type="button" onclick="toggleGasCodeBox()" class="w-full flex items-center justify-between text-xs font-bold text-blue-600 py-1">
+              <span><i class="fa-solid fa-code mr-1"></i>スプレッドシート自動記録＆アラートメール用GASコードを表示</span>
+              <i class="fa-solid fa-chevron-down text-[10px]"></i>
+            </button>
+            <div id="gasCodeContainer" class="hidden mt-2 space-y-2">
+              <p class="text-[11px] text-slate-500">
+                スプレッドシートの「拡張機能 ＞ Apps Script」に貼り付けて「ウェブアプリとしてデプロイ」すると、フォーム回答とアプリの進捗・抜け漏れアラートが自動連携します。
+              </p>
+              <button type="button" onclick="copyGasScriptCode()" class="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold">
+                <i class="fa-regular fa-copy mr-1"></i>GASコードをコピー
+              </button>
+              <pre id="gasCodePre" class="bg-slate-900 text-slate-100 p-3 rounded-xl text-[10px] overflow-x-auto select-text leading-relaxed max-h-52"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- カード3: 最近の進捗送信・チェック履歴ログ -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2">
+          <h3 class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
+            最近の現場進捗送信・アラート履歴
+          </h3>
+          <div id="quickReportLogList" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 5. 工程詳細・段取り編集ボトムシートモーダル ==================== -->
+  <div id="taskModalBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeTaskModalOnBackdrop(event)">
+    <div id="taskModalSheet" class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-slide-up">
+      <div class="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 sm:hidden shrink-0"></div>
+
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span id="modalPhaseBadge" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-100 text-blue-700">工程編集</span>
+          <h2 id="modalTitle" class="font-bold text-base text-slate-900">工程・段取りの詳細</h2>
+        </div>
+        <button onclick="closeTaskModal()" aria-label="閉じる" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="taskEditForm" onsubmit="event.preventDefault(); saveTaskFromModal();" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 select-text">
+        <input type="hidden" id="editTaskId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">工程フェーズ</label>
+            <select id="editTaskPhase" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-blue-500">
+              <option value="phase1">① 事前打合せ・現地調査</option>
+              <option value="phase2">② 資材発注・着工前段取り</option>
+              <option value="phase3">③ 解体・設備・木工工事</option>
+              <option value="phase4">④ 内装・器具・美装仕上げ</option>
+              <option value="phase5">⑤ 完了検査・お引渡し</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">主担当・業者</label>
+            <input type="text" id="editTaskAssignee" placeholder="例: 監督 / 大工 / 設備" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">工程・段取り名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="editTaskName" required placeholder="例: ユニットバス搬入・据付施工" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold focus:bg-white focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <!-- 日程設定＆ワンタップ日程シフト -->
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700"><i class="fa-regular fa-calendar mr-1 text-blue-600"></i>スケジュール日程</span>
+            <span id="editDurationBadge" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">工期: 1日間</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">開始日</label>
+              <input type="date" id="editTaskStart" onchange="updateModalDuration()" required class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-medium" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">完了予定日</label>
+              <input type="date" id="editTaskEnd" onchange="updateModalDuration()" required class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-medium" />
+            </div>
+          </div>
+
+          <div class="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70">
+            <span class="text-[11px] font-semibold text-slate-600">日程スライド:</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="shiftModalDates(-1)" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 active:bg-slate-100">-1日</button>
+              <button type="button" onclick="shiftModalDates(1)" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 active:bg-slate-100">+1日</button>
+              <label class="flex items-center gap-1 text-[11px] text-slate-600 ml-1 cursor-pointer">
+                <input type="checkbox" id="cascadeShiftCheckbox" class="rounded text-blue-600 focus:ring-blue-500" />
+                <span>後続も連動</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- ステータス＆進捗率スライダー -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">ステータス</label>
+            <select id="editTaskStatus" onchange="syncStatusWithProgress()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold">
+              <option value="not_started">未着手</option>
+              <option value="in_progress">進行中</option>
+              <option value="waiting">要確認・承認待ち</option>
+              <option value="done">完了</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs font-bold text-slate-600 mb-1">
+              <span>進捗率</span>
+              <span id="editProgressLabel" class="text-blue-600">0%</span>
+            </div>
+            <input type="range" id="editTaskProgress" min="0" max="100" step="5" value="0" oninput="onProgressSlide(this.value)" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+          </div>
+        </div>
+
+        <!-- 段取りチェックリスト管理 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-700">
+              <i class="fa-solid fa-clipboard-check text-emerald-600 mr-1"></i>段取り・事前確認チェック項目
+            </label>
+            <span class="text-[11px] text-slate-400">漏れ防止リスト</span>
+          </div>
+          <div id="modalChecklistItems" class="space-y-1.5"></div>
+          <div class="flex gap-1.5">
+            <input type="text" id="newChecklistInput" placeholder="段取り項目を追加（例: 近隣挨拶の粗品手配）" onkeydown="if(event.key==='Enter'){event.preventDefault(); addChecklistItem();}" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-blue-500" />
+            <button type="button" onclick="addChecklistItem()" class="px-3 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold shrink-0 active:bg-slate-900">
+              追加
+            </button>
+          </div>
+        </div>
+
+        <!-- 現場メモ・注意事項 -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">現場メモ・職人への引き継ぎ事項</label>
+          <textarea id="editTaskMemo" rows="2" placeholder="搬入経路、管理人への鍵返却、施主様からの要望などを記入" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-blue-500"></textarea>
+        </div>
+      </form>
+
+      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <button type="button" id="deleteTaskBtn" onclick="deleteCurrentTask()" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200">
+          <i class="fa-regular fa-trash-can mr-1"></i>削除
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeTaskModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-white border border-slate-300">
+            キャンセル
+          </button>
+          <button type="button" onclick="saveTaskFromModal()" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-xs">
+            保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. 案件設定・一括リスケジュールモーダル ==================== -->
+  <div id="projectModalBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeProjectModal()">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-slide-up max-h-[90vh] flex flex-col">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+        <h2 class="font-bold text-base text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-sliders text-blue-600"></i>
+          案件設定・段取り全体管理
+        </h2>
+        <button onclick="closeProjectModal()" class="w-9 h-9 rounded-full bg-slate-200/70 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto select-text">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">案件名・現場名</label>
+          <input type="text" id="projectNameInput" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">現場担当者 / 鍵保管メモ</label>
+          <input type="text" id="projectManagerInput" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm" />
+        </div>
+
+        <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-3.5 space-y-2.5">
+          <h3 class="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+            <i class="fa-solid fa-calendar-days text-blue-600"></i>
+            着工日基準で全工程を一括スライド
+          </h3>
+          <p class="text-[11px] text-blue-800/80 leading-relaxed">
+            着工日（解体開始日）を変更すると、事前打ち合わせ・資材発注から完了引渡しまで全工程の日程を自動再計算します。
+          </p>
+          <div class="flex gap-2">
+            <input type="date" id="bulkStartDateInput" class="flex-1 px-3 py-2 bg-white border border-blue-300 rounded-xl text-xs font-bold" />
+            <button type="button" onclick="rescheduleByConstructionStart()" class="px-3.5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold shrink-0 shadow-xs">
+              一括再計算
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-200 pt-3 space-y-2.5">
+          <h3 class="text-xs font-bold text-slate-700">複数案件管理・クラウド共有・データ出力</h3>
+          <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-2.5 text-[11px] text-blue-900 space-y-1.5">
+            <div class="font-bold flex items-center justify-between">
+              <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-users-viewfinder text-blue-600"></i>
+                <span>社内リアルタイム共有・ログイン状態</span>
+              </span>
+              <span id="modalLoginUserLabel" class="font-mono text-[10px] text-blue-700">未ログイン</span>
+            </div>
+            <p class="text-blue-800 leading-relaxed">
+              ログイン済みの社内メンバー全員と、新規案件・工程・進捗チェックがリアルタイムで自動同期されます。
+            </p>
+            <div class="flex gap-2 pt-0.5">
+              <button type="button" onclick="closeProjectModal(); openFirebaseSettingsFromModal();" class="px-2.5 py-1.5 bg-white border border-blue-300 text-blue-700 rounded-lg text-[11px] font-bold">
+                クラウド接続設定を変更
+              </button>
+              <button type="button" onclick="closeProjectModal(); handleStaffLogout();" class="px-2.5 py-1.5 bg-rose-600 text-white rounded-lg text-[11px] font-bold">
+                ログアウト
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="closeProjectModal(); openNewProjectDialog();" class="py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs">
+              <i class="fa-solid fa-folder-plus"></i>
+              <span>新規現場を追加</span>
+            </button>
+            <button type="button" onclick="confirmDeleteCurrentProject()" class="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+              <i class="fa-regular fa-trash-can"></i>
+              <span>この案件を削除</span>
+            </button>
+          </div>
+          <button type="button" onclick="closeProjectModal(); switchView('form');" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs">
+            <i class="fa-brands fa-google"></i>
+            <span>Googleフォーム・スプレッドシート連携設定を開く</span>
+          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="exportCSV()" class="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-file-csv text-sm"></i>
+              <span>CSV出力 (Excel)</span>
+            </button>
+            <button type="button" onclick="exportJSON()" class="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-download text-sm"></i>
+              <span>JSONバックアップ</span>
+            </button>
+          </div>
+
+          <!-- 使い方マニュアルダウンロード枠 -->
+          <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 space-y-2 mt-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-book-open text-amber-600"></i>
+                <span>使い方マニュアル（配布・保存用）</span>
+              </span>
+              <span class="text-[10px] text-amber-700 font-semibold">ワンタップ保存</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="downloadManual('detailed')" class="py-2.5 px-2.5 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs">
+                <i class="fa-solid fa-file-arrow-down"></i>
+                <span>詳細版 (GAS付)</span>
+              </button>
+              <button type="button" onclick="downloadManual('simple')" class="py-2.5 px-2.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-file-lines"></i>
+                <span>簡易版 (現場用)</span>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" onclick="confirmResetTemplate()" class="w-full py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 mt-2">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span>標準リフォーム工程テンプレートに初期化</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeProjectModal()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-bold">閉じる</button>
+        <button type="button" onclick="saveProjectSettings()" class="px-5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold shadow-xs">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6.2. 新規案件作成モーダル ==================== -->
+  <div id="newProjectModalBackdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeNewProjectDialog()">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-slide-up">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h2 class="font-bold text-base text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-folder-plus text-blue-600"></i>
+          新規リフォーム案件の作成
+        </h2>
+        <button onclick="closeNewProjectDialog()" class="w-9 h-9 rounded-full bg-slate-200/70 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-5 space-y-3.5 select-text">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">新規案件名・お施主様名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="newProjNameInput" placeholder="例：田中様邸 キッチン・浴室リフォーム工事" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">現場担当者・鍵保管メモ</label>
+          <input type="text" id="newProjManagerInput" placeholder="例：担当: 鈴木（現場監督） / 鍵: キーボックス 1234" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">予定している「現場着工日（解体日）」</label>
+          <input type="date" id="newProjStartDateInput" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono font-bold" />
+          <p class="text-[11px] text-slate-500 mt-1">指定した着工日に合わせて、事前打合せ〜お引き渡しまでの全17工程を自動生成します。</p>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeNewProjectDialog()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-bold">キャンセル</button>
+        <button type="button" onclick="createNewProjectSubmit()" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs">案件を作成して共有</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6.5. 進捗アラート一覧ドロワー ==================== -->
+  <div id="alertDrawerBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeAlertDrawer()">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[85vh] flex flex-col overflow-hidden animate-slide-up">
+      <div class="w-12 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 sm:hidden shrink-0"></div>
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+        <div>
+          <h2 class="font-bold text-base text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-bell text-rose-600"></i>
+            進捗アラート・要確認段取り一覧
+          </h2>
+          <p id="alertDrawerSubtitle" class="text-[11px] text-slate-500 mt-0.5">基準日時点の自動チェック結果</p>
+        </div>
+        <button onclick="closeAlertDrawer()" class="w-9 h-9 rounded-full bg-slate-200/70 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div id="alertDrawerList" class="flex-1 overflow-y-auto p-4 space-y-2.5 select-text"></div>
+
+      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="activateAlertFilterFromDrawer()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+          工程表をアラートのみ表示
+        </button>
+        <button type="button" onclick="closeAlertDrawer()" class="px-5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 7. 確認ダイアログ & トースト通知 ==================== -->
+  <div id="confirmDialogBackdrop" class="fixed inset-0 bg-slate-900/60 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xs rounded-2xl p-5 shadow-2xl space-y-4">
+      <h3 id="confirmTitle" class="font-bold text-base text-slate-900">確認</h3>
+      <p id="confirmDesc" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeConfirmDialog()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100">キャンセル</button>
+        <button type="button" id="confirmOkBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastMessage" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-4 flex items-center gap-2">
+    <i class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toastText">保存しました</span>
+  </div>
+
+  <!-- ==================== JAVASCRIPT アプリケーションロジック ==================== -->
+  <script type="module">
+    import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. フェーズ＆ステータス定義マスター
+    // =========================================================================
+    const PHASES = {
+      phase1: {
+        short: '事前打合せ',
+        label: '① 事前打合せ・現地調査・仕様確定',
+        barColor: 'bg-indigo-500',
+        badgeBg: 'bg-indigo-50',
+        textColor: 'text-indigo-700',
+        dotColor: 'bg-indigo-500'
+      },
+      phase2: {
+        short: '着工前段取り',
+        label: '② 資材発注・近隣挨拶・着工前段取り',
+        barColor: 'bg-amber-500',
+        badgeBg: 'bg-amber-50',
+        textColor: 'text-amber-800',
+        dotColor: 'bg-amber-500'
+      },
+      phase3: {
+        short: '解体・設備・木工',
+        label: '③ 解体・配管配線・ユニットバス・木工造作',
+        barColor: 'bg-blue-600',
+        badgeBg: 'bg-blue-50',
+        textColor: 'text-blue-700',
+        dotColor: 'bg-blue-600'
+      },
+      phase4: {
+        short: '内装・仕上げ',
+        label: '④ 内装クロス・器具取付・美装クリーニング',
+        barColor: 'bg-teal-600',
+        badgeBg: 'bg-teal-50',
+        textColor: 'text-teal-700',
+        dotColor: 'bg-teal-600'
+      },
+      phase5: {
+        short: '検査・お引渡し',
+        label: '⑤ 完了検査・手直し・保証書納品お引渡し',
+        barColor: 'bg-purple-600',
+        badgeBg: 'bg-purple-50',
+        textColor: 'text-purple-700',
+        dotColor: 'bg-purple-600'
+      }
+    };
+
+    const STATUS_LABELS = {
+      not_started: { label: '未着手', bg: 'bg-slate-100', text: 'text-slate-600' },
+      in_progress: { label: '進行中', bg: 'bg-blue-100', text: 'text-blue-700' },
+      waiting: { label: '要確認・待ち', bg: 'bg-amber-100', text: 'text-amber-800' },
+      done: { label: '完了', bg: 'bg-emerald-100', text: 'text-emerald-700' }
+    };
+
+    // =========================================================================
+    // 2. 日付計算ユーティリティ
+    // =========================================================================
+    function getRealTodayStr() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getTodayStr() {
+      return addDays(getRealTodayStr(), appState ? appState.simDateOffset : 0);
+    }
+
+    function parseDate(str) {
+      if (!str) return new Date();
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function addDays(dateStr, days) {
+      const d = parseDate(dateStr);
+      d.setDate(d.getDate() + Number(days || 0));
+      return formatDateStr(d);
+    }
+
+    function diffDays(startStr, endStr) {
+      const d1 = parseDate(startStr);
+      const d2 = parseDate(endStr);
+      return Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+    }
+
+    // =========================================================================
+    // 3. 標準リフォーム工程・段取りテンプレート生成
+    // =========================================================================
+    function createDefaultProjectData(projectId = 'proj_default') {
+      const base = getRealTodayStr();
+      const makeChecks = (items) =>
+        items.map((text, idx) => ({
+          id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${idx}`,
+          text,
+          done: false
+        }));
+
+      const tasks = [
+        {
+          id: 't_01',
+          phase: 'phase1',
+          name: '現地調査・寸法計測・インフラ確認',
+          assignee: '営業・監督',
+          start: addDays(base, -14),
+          end: addDays(base, -12),
+          status: 'done',
+          progress: 100,
+          memo: '配管ルート・分電盤容量・搬入経路（エレベーター寸法）確認済み',
+          checklist: [
+            { id: 'c1_1', text: 'レーザー距離計で壁芯・天井高を実測', done: true },
+            { id: 'c1_2', text: '給排水・ガス管の位置とPS内を確認', done: true },
+            { id: 'c1_3', text: 'マンション管理規約（工事申請期限・作業時間）受領', done: true }
+          ]
+        },
+        {
+          id: 't_02',
+          phase: 'phase1',
+          name: 'プラン提案・見積提出・仕様打ち合わせ',
+          assignee: '営業',
+          start: addDays(base, -11),
+          end: addDays(base, -8),
+          status: 'done',
+          progress: 100,
+          memo: 'キッチン・UBのショールーム同行完了。食洗機は深型へ変更。',
+          checklist: [
+            { id: 'c2_1', text: '平面図・展開図・電気配線図の提示', done: true },
+            { id: 'c2_2', text: 'ショールーム同行・住設カラー/品番仮決定', done: true }
+          ]
+        },
+        {
+          id: 't_03',
+          phase: 'phase1',
+          name: '最終仕様確定・請負契約締結',
+          assignee: '営業・施主',
+          start: addDays(base, -7),
+          end: addDays(base, -6),
+          status: 'done',
+          progress: 100,
+          memo: '契約書調印・着手金入金確認完了。',
+          checklist: [
+            { id: 'c3_1', text: '最終仕様書・仕上げ表への施主サイン受領', done: true },
+            { id: 'c3_2', text: '工事請負契約書の締結・着手金確認', done: true }
+          ]
+        },
+        {
+          id: 't_04',
+          phase: 'phase2',
+          name: '住設機器・建材・サッシ発注（納期確定）',
+          assignee: '監督・発注',
+          start: addDays(base, -5),
+          end: addDays(base, -3),
+          status: 'done',
+          progress: 100,
+          memo: 'システムキッチン・ユニットバスは現場搬入日指定で手配完了。',
+          checklist: [
+            { id: 'c4_1', text: 'システムキッチン・UBメーカー最終図面承認', done: true },
+            { id: 'c4_2', text: '建具・フローリング・クロス品番発注と納期回答確認', done: true }
+          ]
+        },
+        {
+          id: 't_05',
+          phase: 'phase2',
+          name: '管理組合への工事申請・近隣挨拶（粗品配布）',
+          assignee: '監督',
+          start: addDays(base, -3),
+          end: addDays(base, -1),
+          status: 'in_progress',
+          progress: 65,
+          memo: '上下階・両隣へ挨拶実施。402号室のみ不在のため再訪予定。',
+          checklist: [
+            { id: 'c5_1', text: '管理組合へ工事申請書・工程表・保険証書提出', done: true },
+            { id: 'c5_2', text: '挨拶状と粗品（タオル等）の準備・配布', done: false },
+            { id: 'c5_3', text: '共用部養生ルール・資材搬入車両駐車位置の確定', done: true }
+          ]
+        },
+        {
+          id: 't_06',
+          phase: 'phase2',
+          name: '職人手配・着工前段取り最終確認',
+          assignee: '監督',
+          start: addDays(base, -2),
+          end: base,
+          status: 'waiting',
+          progress: 50,
+          memo: '解体業者・水道電気職人の初日入り時間（8:30集合）連絡要。',
+          checklist: [
+            { id: 'c6_1', text: '施工図面・工程表を全協力業者へ共有', done: true },
+            { id: 'c6_2', text: '施主様へ仮住まい/在宅時の断水・停電スケジュール連絡', done: false }
+          ]
+        },
+        {
+          id: 't_07',
+          phase: 'phase3',
+          name: '共用部・室内養生＆既存解体工事・廃材搬出',
+          assignee: '解体・監督',
+          start: addDays(base, 1),
+          end: addDays(base, 3),
+          status: 'not_started',
+          progress: 0,
+          memo: 'EV内・エントランス養生完了後に解体開始。騒音作業は17時厳守。',
+          checklist: makeChecks([
+            'エレベーター・共用廊下の養生ボード設置完了',
+            '水回り（キッチン・UB）および間仕切り解体',
+            '産廃トラック積込・マニフェスト伝票発行'
+          ])
+        },
+        {
+          id: 't_08',
+          phase: 'phase3',
+          name: '給排水管・ガス管・電気配線（先行仕込み）',
+          assignee: '設備・電気',
+          start: addDays(base, 4),
+          end: addDays(base, 5),
+          status: 'not_started',
+          progress: 0,
+          memo: 'UBメーカー指定の給排水立ち上げ位置をミリ単位で墨出し確認。',
+          checklist: makeChecks([
+            '給水・給湯・排水管の切り回しと水圧テスト',
+            '新規コンセント・照明スイッチ・専用回路配線',
+            '隠蔽部の施工写真撮影（完了報告書用）'
+          ])
+        },
+        {
+          id: 't_09',
+          phase: 'phase3',
+          name: 'ユニットバス搬入・据付組立工事',
+          assignee: 'メーカー施工',
+          start: addDays(base, 6),
+          end: addDays(base, 7),
+          status: 'not_started',
+          progress: 0,
+          memo: 'UB組立完了翌日にドア枠周りの木工造作へ引き継ぎ。',
+          checklist: makeChecks([
+            'UB部材荷受け・搬入経路確認',
+            '架台レベル調整・浴槽/壁パネル組立・コーキング',
+            '換気乾燥暖房機ダクト接続確認'
+          ])
+        },
+        {
+          id: 't_10',
+          phase: 'phase3',
+          name: '木工造作・下地組・フローリング・建具枠取付',
+          assignee: '大工',
+          start: addDays(base, 7),
+          end: addDays(base, 11),
+          status: 'not_started',
+          progress: 0,
+          memo: '壁掛けTV下地・キッチン吊戸棚下地の補強合板位置を要確認。',
+          checklist: makeChecks([
+            '間仕切り下地・天井下地組・壁補強合板入れ',
+            '遮音フローリング張り・床養生ボード敷設',
+            '室内ドア枠・クローゼット枠・幅木取付'
+          ])
+        },
+        {
+          id: 't_11',
+          phase: 'phase3',
+          name: 'システムキッチン搬入・据付施工',
+          assignee: 'メーカー施工',
+          start: addDays(base, 12),
+          end: addDays(base, 13),
+          status: 'not_started',
+          progress: 0,
+          memo: 'キッチンパネル施工後、設備職人が給排水・ガス結び実施。',
+          checklist: makeChecks([
+            'キャビネット設置・水平レベル確認・ワークトップ固定',
+            'レンジフード・食洗機・IH/ガスコンロ組込',
+            '給排水・ガス配管最終接続および通水漏れ点検'
+          ])
+        },
+        {
+          id: 't_12',
+          phase: 'phase4',
+          name: '内装クロス（壁紙）・CFシート・塗装仕上げ',
+          assignee: '内装',
+          start: addDays(base, 14),
+          end: addDays(base, 17),
+          status: 'not_started',
+          progress: 0,
+          memo: 'パテ処理（下地調整）をしっかり乾燥させてからクロス貼り。',
+          checklist: makeChecks([
+            'ボード継ぎ目・ビス頭のパテ処理・サンダー掛け',
+            '天井・壁クロス貼り（アクセントクロス品番確認）',
+            '洗面・トイレ床クッションフロア（CF）施工'
+          ])
+        },
+        {
+          id: 't_13',
+          phase: 'phase4',
+          name: '衛生器具（トイレ・洗面台）・照明・スイッチ取付',
+          assignee: '設備・電気',
+          start: addDays(base, 18),
+          end: addDays(base, 19),
+          status: 'not_started',
+          progress: 0,
+          memo: '全照明点灯・コンセント通電・ウォシュレット動作確認。',
+          checklist: makeChecks([
+            '洗面化粧台・トイレ便器・紙巻器/タオル掛け取付',
+            'ダウンライト・シーリング照明・分電盤回路表示貼付',
+            'インターホン・給湯器リモコン動作確認'
+          ])
+        },
+        {
+          id: 't_14',
+          phase: 'phase4',
+          name: '建具吊り込み・網戸/カーテンレール・美装クリーニング',
+          assignee: '美装・大工',
+          start: addDays(base, 20),
+          end: addDays(base, 21),
+          status: 'not_started',
+          progress: 0,
+          memo: '養生撤去後に専門業者によるハウスクリーニング実施。',
+          checklist: makeChecks([
+            '室内建具の吊り込み・建付け・ラッチ調整',
+            '室内養生撤去・サッシ/水回り/床の全体美装クリーニング'
+          ])
+        },
+        {
+          id: 't_15',
+          phase: 'phase5',
+          name: '社内完了検査・手直し補修対応',
+          assignee: '監督',
+          start: addDays(base, 22),
+          end: addDays(base, 23),
+          status: 'not_started',
+          progress: 0,
+          memo: 'キズ・汚れ・建具の開閉・水漏れを検査シートに基づき全点チェック。',
+          checklist: makeChecks([
+            '仕上がり・キズ・コーキング・建具開閉の社内検査',
+            '指摘箇所のリペア・クロス補修の完了確認'
+          ])
+        },
+        {
+          id: 't_16',
+          phase: 'phase5',
+          name: 'お施主様立会い竣工検査・機器取扱説明',
+          assignee: '監督・施主',
+          start: addDays(base, 24),
+          end: addDays(base, 24),
+          status: 'not_started',
+          progress: 0,
+          memo: 'キッチン・UB・給湯器の取扱説明とメンテナンス方法をご案内。',
+          checklist: makeChecks([
+            'お施主様立会いでの仕上がり最終確認',
+            '住設機器の操作説明・お手入れ方法の案内'
+          ])
+        },
+        {
+          id: 't_17',
+          phase: 'phase5',
+          name: '工事完了引渡書・保証書・鍵一式の納品',
+          assignee: '営業・監督',
+          start: addDays(base, 25),
+          end: addDays(base, 25),
+          status: 'not_started',
+          progress: 0,
+          memo: '工事保証書・取扱説明書ファイル・工事写真台帳をお渡しして完了。',
+          checklist: makeChecks([
+            '工事完了引渡書へのサイン・残代金請求書発行',
+            '住宅設備保証書・取扱説明書ファイル・鍵の納品',
+            '工事写真台帳の納品・アフター点検時期のご案内'
+          ])
+        }
+      ];
+
+      return {
+        id: projectId,
+        projectName: '佐藤様邸 マンション全面リフォーム工事',
+        managerInfo: '担当: 山田（現場監督） / 鍵: 管理人室',
+        updatedAt: new Date().toISOString(),
+        tasks
+      };
+    }
+
+    // =========================================================================
+    // 4. アプリケーション状態管理 & 社内認証・クラウドリアルタイム共有エンジン
+    // =========================================================================
+    let appState = {
+      projects: {},
+      activeProjectId: 'proj_default',
+      data: null,
+      currentView: 'gantt',
+      selectedPhase: 'ALL',
+      selectedAssignee: 'ALL',
+      alertOnly: false,
+      simDateOffset: 0,
+      dayWidth: 42,
+      modalChecklistTemp: [],
+      cloudReady: false,
+      cloudUserId: null,
+      cloudUserEmail: '',
+      demoBypassMode: false,
+      googleSync: {
+        formUrl: '',
+        sheetUrl: '',
+        gasWebAppUrl: '',
+        alertEmail: '',
+        lastSyncedAt: '',
+        reportLogs: []
+      }
+    };
+
+    const GOOGLE_SYNC_KEY = 'renovation_gantt_google_sync_v1';
+    const FIREBASE_CONFIG_KEY = 'renovation_gantt_firebase_config_v1';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'renovation-company-prod';
+    // クラウド設定がない環境でも、同じブラウザ内では案件データを保持する
+    const LOCAL_PROJECTS_KEY = `renovation_gantt_projects_v1_${appId}`;
+    let firebaseAppInstance = null;
+    let db = null;
+    let auth = null;
+    let unsubProjects = null;
+
+    // -------------------------------------------------------------------------
+    // 社内専用 Firebase 接続設定の読込・保存
+    // -------------------------------------------------------------------------
+    function getStoredFirebaseConfig() {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          return typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        } catch (e) {
+          console.warn('Global __firebase_config parse error:', e);
+        }
+      }
+      try {
+        const raw = localStorage.getItem(FIREBASE_CONFIG_KEY);
+        if (raw) {
+          return JSON.parse(raw);
+        }
+      } catch (e) {
+        console.warn('Stored firebase config parse error:', e);
+      }
+      return null;
+    }
+
+    function updateFirebaseSetupBadge() {
+      const cfg = getStoredFirebaseConfig();
+      const badge = document.getElementById('firebaseConfigBadge');
+      const input = document.getElementById('firebaseConfigJsonInput');
+      if (badge) {
+        if (cfg && cfg.apiKey && cfg.projectId) {
+          badge.textContent = `接続先: ${cfg.projectId}`;
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700';
+        } else {
+          badge.textContent = '未設定（要設定）';
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+        }
+      }
+      if (input && cfg && !input.value) {
+        input.value = JSON.stringify(cfg, null, 2);
+      }
+    }
+
+    function toggleFirebaseConfigSetup() {
+      const panel = document.getElementById('firebaseConfigPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
+    function openFirebaseSettingsFromModal() {
+      const overlay = document.getElementById('authGateOverlay');
+      const panel = document.getElementById('firebaseConfigPanel');
+      if (overlay) overlay.classList.remove('hidden');
+      if (panel) panel.classList.remove('hidden');
+    }
+
+    async function saveFirebaseConfigFromUI() {
+      const raw = document.getElementById('firebaseConfigJsonInput')?.value.trim() || '';
+      if (!raw) {
+        showToast('firebaseConfig のJSONを貼り付けてください', true);
+        return;
+      }
+      try {
+        // "const firebaseConfig = { ... };" の形式で貼られた場合もオブジェクト部分だけ抽出
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('JSON object not found');
+        // キーにクォーテーションが無いJSオブジェクト形式も許容してパース
+        const normalizedJson = jsonMatch[0]
+          .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
+          .replace(/'/g, '"')
+          .replace(/,\s*\}/g, '}');
+        const parsed = JSON.parse(normalizedJson);
+        if (!parsed.apiKey || !parsed.projectId) {
+          throw new Error('apiKey または projectId が不足しています');
+        }
+        localStorage.setItem(FIREBASE_CONFIG_KEY, JSON.stringify(parsed));
+        updateFirebaseSetupBadge();
+        await initFirebaseAuthListener();
+        showToast('社内クラウド（Firebase）設定を保存しました。ログインしてください');
+      } catch (e) {
+        showToast('設定の形式が正しくありません。{ "apiKey": "...", ... } の形式で入力してください', true);
+      }
+    }
+
+    function enterOfflineDemoMode() {
+      appState.demoBypassMode = true;
+      appState.cloudReady = false;
+      appState.cloudUserEmail = 'デモ体験モード（端末内保存）';
+      updateAuthUIState(true);
+      showToast('デモモードで起動しました（この端末内のみに保存されます）');
+    }
+
+    function updateAuthUIState(isAuthenticated) {
+      const overlay = document.getElementById('authGateOverlay');
+      const emailBadge = document.getElementById('loggedInUserEmailBadge');
+      const emailText = document.getElementById('loggedInUserEmailText');
+      const modalLabel = document.getElementById('modalLoginUserLabel');
+      const syncBadge = document.getElementById('cloudSyncStatusBadge');
+
+      if (overlay) {
+        overlay.classList.toggle('hidden', isAuthenticated);
+      }
+
+      if (isAuthenticated) {
+        const displayUser = appState.cloudUserEmail || '社内メンバー';
+        if (emailBadge && emailText) {
+          emailBadge.classList.remove('hidden');
+          emailText.textContent = displayUser;
+        }
+        if (modalLabel) {
+          modalLabel.textContent = displayUser;
+        }
+        if (syncBadge) {
+          if (appState.cloudReady) {
+            syncBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+            syncBadge.title = '社内メンバー全員とリアルタイムで自動同期されています';
+            syncBadge.innerHTML = '<i class="fa-solid fa-cloud-arrow-up text-[9px]"></i><span>社内クラウド共有中</span>';
+          } else {
+            syncBadge.className = 'inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0';
+            syncBadge.title = 'デモモードのため、このブラウザ内にのみ保存されます';
+            syncBadge.innerHTML = '<i class="fa-solid fa-mobile-screen text-[9px]"></i><span>デモ端末保存中</span>';
+          }
+        }
+      }
+    }
+
+    async function handleStaffLogin() {
+      const email = document.getElementById('loginEmailInput')?.value.trim() || '';
+      const password = document.getElementById('loginPasswordInput')?.value || '';
+      const errBox = document.getElementById('loginErrorBox');
+      const errText = document.getElementById('loginErrorText');
+      const btn = document.getElementById('loginSubmitBtn');
+
+      if (errBox) errBox.classList.add('hidden');
+
+      const cfg = getStoredFirebaseConfig();
+      if (!cfg || !cfg.apiKey || !cfg.projectId) {
+        const panel = document.getElementById('firebaseConfigPanel');
+        if (panel) panel.classList.remove('hidden');
+        if (errBox && errText) {
+          errText.textContent = '先に下の「社内クラウド（Firebase）接続設定」を登録してください。';
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (!auth) {
+        await initFirebaseAuthListener();
+      }
+      if (!auth) return;
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>認証確認中...</span>';
+      }
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        appState.demoBypassMode = false;
+        showToast('社内システムにログインしました');
+      } catch (err) {
+        console.error('Staff login error:', err);
+        let msg = 'メールアドレスまたはパスワードが正しくありません。';
+        if (err.code === 'auth/too-many-requests') {
+          msg = 'ログイン試行回数が上限に達しました。しばらく待ってから再度お試しください。';
+        } else if (err.code === 'auth/network-request-failed') {
+          msg = 'ネットワーク接続を確認してください。';
+        } else if (err.code === 'auth/invalid-api-key' || err.code === 'auth/configuration-not-found') {
+          msg = 'Firebase接続設定（apiKey / Email認証の有効化）を確認してください。';
+        }
+        if (errBox && errText) {
+          errText.textContent = msg;
+          errBox.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i><span>社内システムへログイン</span>';
+        }
+      }
+    }
+
+    async function handleStaffLogout() {
+      if (unsubProjects) {
+        unsubProjects();
+        unsubProjects = null;
+      }
+      appState.cloudReady = false;
+      appState.cloudUserId = null;
+      appState.cloudUserEmail = '';
+      appState.demoBypassMode = false;
+
+      if (auth) {
+        try {
+          await signOut(auth);
+        } catch (e) {
+          console.warn('Sign out warning:', e);
+        }
+      }
+      updateAuthUIState(false);
+      showToast('ログアウトしました');
+    }
+
+    async function initApp() {
+      const defaultProj = createDefaultProjectData('proj_default');
+      appState.projects['proj_default'] = defaultProj;
+      appState.activeProjectId = 'proj_default';
+      appState.data = defaultProj;
+
+      // 前回保存した案件を復元（読み込みに失敗しても初期案件で起動）
+      try {
+        const saved = localStorage.getItem(LOCAL_PROJECTS_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.projects && typeof parsed.projects === 'object') {
+            const validProjects = Object.fromEntries(
+              Object.entries(parsed.projects).filter(([id, project]) =>
+                project && typeof project === 'object' && Array.isArray(project.tasks)
+              )
+            );
+            if (Object.keys(validProjects).length) {
+              appState.projects = validProjects;
+              appState.activeProjectId = validProjects[parsed.activeProjectId]
+                ? parsed.activeProjectId
+                : Object.keys(validProjects)[0];
+              appState.data = appState.projects[appState.activeProjectId];
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Local project restore failed:', e);
+      }
+
+      loadGoogleSyncSettings();
+      updateFirebaseSetupBadge();
+      renderProjectSelector();
+      renderPhaseFilters();
+      renderAll();
+      setTimeout(() => scrollToToday(false), 80);
+
+      await initFirebaseAuthListener();
+    }
+
+    async function initFirebaseAuthListener() {
+      const cfg = getStoredFirebaseConfig();
+      if (!cfg || !cfg.apiKey || !cfg.projectId) {
+        const panel = document.getElementById('firebaseConfigPanel');
+        if (panel) panel.classList.remove('hidden');
+        updateAuthUIState(false);
+        return;
+      }
+
+      try {
+        if (getApps().length > 0 && firebaseAppInstance) {
+          await deleteApp(firebaseAppInstance);
+        }
+        firebaseAppInstance = initializeApp(cfg);
+        db = getFirestore(firebaseAppInstance);
+        auth = getAuth(firebaseAppInstance);
+
+        onAuthStateChanged(auth, async (user) => {
+          if (user) {
+            appState.cloudReady = true;
+            appState.cloudUserId = user.uid;
+            appState.cloudUserEmail = user.email || '社内メンバー';
+            updateAuthUIState(true);
+            startRealtimeProjectSubscription();
+          } else {
+            if (unsubProjects) {
+              unsubProjects();
+              unsubProjects = null;
+            }
+            appState.cloudReady = false;
+            appState.cloudUserId = null;
+            if (!appState.demoBypassMode) {
+              updateAuthUIState(false);
+            }
+          }
+        });
+      } catch (e) {
+        console.error('Firebase init error:', e);
+        showToast('Firebaseの初期化に失敗しました。設定内容を確認してください', true);
+      }
+    }
+
+    function startRealtimeProjectSubscription() {
+      if (!db || !appState.cloudReady) return;
+      if (unsubProjects) {
+        unsubProjects();
+      }
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      // 社内共通コレクション（認証済みユーザーのみFirestoreルールで許可）
+      const projectsCol = collection(db, 'company_renovation_projects');
+      unsubProjects = onSnapshot(
+        projectsCol,
+        async (snapshot) => {
+          if (snapshot.empty) {
+            await saveToStorage();
+            return;
+          }
+          const nextProjects = {};
+          snapshot.forEach(docSnap => {
+            const d = docSnap.data();
+            if (d && Array.isArray(d.tasks)) {
+              nextProjects[docSnap.id] = {
+                ...d,
+                id: docSnap.id
+              };
+            }
+          });
+
+          if (Object.keys(nextProjects).length > 0) {
+            appState.projects = nextProjects;
+            if (!appState.projects[appState.activeProjectId]) {
+              appState.activeProjectId = Object.keys(nextProjects)[0];
+            }
+            appState.data = appState.projects[appState.activeProjectId];
+            persistLocalProjects();
+            renderProjectSelector();
+            renderAll();
+          }
+        },
+        (err) => {
+          console.error('Realtime sync error:', err);
+          if (badge) {
+            badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0';
+            badge.title = 'Firestoreのアクセス権限エラーまたは通信エラーです。セキュリティルールを確認してください。';
+            badge.innerHTML = '<i class="fa-solid fa-lock text-[9px]"></i><span>DB権限・同期エラー</span>';
+          }
+          showToast('クラウド同期エラー：Firestoreのセキュリティルール設定を確認してください', true);
+        }
+      );
+    }
+
+    function persistLocalProjects() {
+      try {
+        localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify({
+          activeProjectId: appState.activeProjectId,
+          projects: appState.projects
+        }));
+        return true;
+      } catch (e) {
+        console.error('Local project save failed:', e);
+        return false;
+      }
+    }
+
+    async function saveToStorage() {
+      if (!appState.data) return;
+      appState.data.updatedAt = new Date().toISOString();
+      appState.projects[appState.activeProjectId] = appState.data;
+      renderProjectSelector();
+      const locallySaved = persistLocalProjects();
+      if (!locallySaved) showToast('端末への保存に失敗しました。JSONバックアップを保存してください', true);
+
+      if (!appState.cloudReady || !db || !auth?.currentUser) return;
+      try {
+        const projRef = doc(db, 'company_renovation_projects', appState.activeProjectId);
+        await setDoc(projRef, {
+          id: appState.activeProjectId,
+          projectName: appState.data.projectName,
+          managerInfo: appState.data.managerInfo,
+          updatedAt: appState.data.updatedAt,
+          updatedBy: appState.cloudUserEmail || '',
+          tasks: appState.data.tasks
+        });
+      } catch (e) {
+        console.error('Cloud save failed:', e);
+        const badge = document.getElementById('cloudSyncStatusBadge');
+        if (badge) {
+          badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
+          badge.title = 'クラウド保存に失敗しました。端末内保存とJSONバックアップを確認してください。';
+          badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-[9px]"></i><span>クラウド保存失敗</span>';
+        }
+        showToast('クラウド保存に失敗しました。JSONバックアップを保存してください', true);
+      }
+    }
+
+    function renderProjectSelector() {
+      const sel = document.getElementById('projectSelectorDropdown');
+      if (!sel) return;
+      const list = Object.values(appState.projects);
+      sel.innerHTML = list.map(p => `
+        <option value="${escapeHtml(p.id)}" ${p.id === appState.activeProjectId ? 'selected' : ''}>
+          ${escapeHtml(p.projectName)}
+        </option>
+      `).join('');
+    }
+
+    function switchActiveProject(projectId) {
+      if (!appState.projects[projectId]) return;
+      appState.activeProjectId = projectId;
+      appState.data = appState.projects[projectId];
+      persistLocalProjects();
+      renderAll();
+      setTimeout(() => scrollToToday(true), 60);
+      showToast(`「${appState.data.projectName}」に切り替えました`);
+    }
+
+    function openNewProjectDialog() {
+      document.getElementById('newProjNameInput').value = '';
+      document.getElementById('newProjManagerInput').value = '担当: 山田（現場監督） / 鍵: 管理人室';
+      document.getElementById('newProjStartDateInput').value = addDays(getRealTodayStr(), 7);
+      document.getElementById('newProjectModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeNewProjectDialog() {
+      document.getElementById('newProjectModalBackdrop').classList.add('hidden');
+    }
+
+    async function createNewProjectSubmit() {
+      const name = document.getElementById('newProjNameInput').value.trim();
+      if (!name) {
+        showToast('新規案件名を入力してください', true);
+        return;
+      }
+      const manager = document.getElementById('newProjManagerInput').value.trim() || '担当: 現場監督';
+      const startDate = document.getElementById('newProjStartDateInput').value;
+
+      const newId = 'proj_' + Date.now();
+      const newProj = createDefaultProjectData(newId);
+      newProj.projectName = name;
+      newProj.managerInfo = manager;
+
+      if (startDate) {
+        const baseTask = newProj.tasks.find(t => t.phase === 'phase3') || newProj.tasks[0];
+        if (baseTask) {
+          const delta = diffDays(baseTask.start, startDate);
+          newProj.tasks.forEach(t => {
+            t.start = addDays(t.start, delta);
+            t.end = addDays(t.end, delta);
+          });
+        }
+      }
+
+      appState.projects[newId] = newProj;
+      appState.activeProjectId = newId;
+      appState.data = newProj;
+
+      await saveToStorage();
+      closeNewProjectDialog();
+      renderAll();
+      setTimeout(() => scrollToToday(true), 80);
+      showToast(`新規案件「${name}」を作成しました`);
+    }
+
+    function confirmDeleteCurrentProject() {
+      const keys = Object.keys(appState.projects);
+      if (keys.length <= 1) {
+        showToast('最後の1件の案件は削除できません', true);
+        return;
+      }
+      openConfirmDialog(
+        '案件の削除',
+        `「${appState.data.projectName}」を削除しますか？この操作は取り消せません。必要な場合は先にJSONバックアップを保存してください。`,
+        async () => {
+          const targetId = appState.activeProjectId;
+          delete appState.projects[targetId];
+          const nextId = Object.keys(appState.projects)[0];
+          appState.activeProjectId = nextId;
+          appState.data = appState.projects[nextId];
+
+          if (appState.cloudReady && db && auth?.currentUser) {
+            try {
+              await deleteDoc(doc(db, 'company_renovation_projects', targetId));
+            } catch (e) {
+              console.error('Delete project error:', e);
+            }
+          }
+          closeProjectModal();
+          renderProjectSelector();
+          renderAll();
+          showToast('案件を削除しました');
+        }
+      );
+    }
+
+    function renderPhaseFilters() {
+      const container = document.getElementById('phaseFilterChips');
+      if (!container) return;
+      const items = [
+        { key: 'ALL', label: '全フェーズ' },
+        ...Object.entries(PHASES).map(([key, meta]) => ({ key, label: meta.short }))
+      ];
+      container.innerHTML = items.map(item => {
+        const active = appState.selectedPhase === item.key;
+        return `
+          <button type="button" onclick="selectPhaseFilter('${item.key}')"
+                  class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    active
+                      ? 'bg-slate-800 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }">
+            ${escapeHtml(item.label)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectPhaseFilter(phaseKey) {
+      appState.selectedPhase = phaseKey;
+      renderPhaseFilters();
+      renderAll();
+    }
+
+    async function toggleTaskDoneQuick(taskId) {
+      const task = appState.data?.tasks?.find(t => t.id === taskId);
+      if (!task) return;
+      const willDone = task.status !== 'done';
+      task.status = willDone ? 'done' : 'in_progress';
+      task.progress = willDone ? 100 : (task.progress === 100 ? 50 : task.progress);
+      if (willDone && Array.isArray(task.checklist)) {
+        task.checklist.forEach(c => { c.done = true; });
+      }
+      await saveToStorage();
+      renderAll();
+      showToast(willDone ? `「${task.name}」を完了にしました` : `「${task.name}」を進行中に戻しました`);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function copyTextToClipboard(text, successMsg = 'クリップボードにコピーしました') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('コピーに失敗しました', true);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    // =========================================================================
+    // 5. 進捗アラート自動判定エンジン & アラート一覧ドロワー
+    // =========================================================================
+    function evaluateTaskAlert(task) {
+      if (!task || task.status === 'done' || Number(task.progress) >= 100) {
+        return { level: 'ok', reason: '' };
+      }
+
+      const today = getTodayStr();
+      const tomorrow = addDays(today, 1);
+      const checks = Array.isArray(task.checklist) ? task.checklist : [];
+      const doneChecks = checks.filter(c => c.done).length;
+
+      if (task.end < today) {
+        const overdue = diffDays(task.end, today);
+        return {
+          level: 'danger',
+          reason: `完了予定日（${task.end.slice(5)}）を ${overdue}日 超過しています`
+        };
+      }
+      if (task.start < today && task.status === 'not_started') {
+        const lateDays = diffDays(task.start, today);
+        return {
+          level: 'danger',
+          reason: `開始予定（${task.start.slice(5)}）から ${lateDays}日 経過していますが未着手です`
+        };
+      }
+
+      if (task.status === 'waiting') {
+        return {
+          level: 'warning',
+          reason: '「要確認・承認待ち」ステータスです（段取り・回答確認要）'
+        };
+      }
+      if (task.end === today) {
+        return {
+          level: 'warning',
+          reason: `本日（${today.slice(5)}）が完了期限ですが未完了（進捗 ${task.progress}%）です`
+        };
+      }
+      if (task.end === tomorrow) {
+        return {
+          level: 'warning',
+          reason: `明日（${tomorrow.slice(5)}）が完了期限です（残り段取り確認要）`
+        };
+      }
+      if (task.start === today && task.status === 'not_started') {
+        return {
+          level: 'warning',
+          reason: `本日（${today.slice(5)}）開始予定の工程です`
+        };
+      }
+      if (task.start <= today && checks.length > 0 && doneChecks === 0) {
+        return {
+          level: 'warning',
+          reason: `工期に入っていますが段取りチェックリスト（0/${checks.length}件）が未着手です`
+        };
+      }
+
+      return { level: 'ok', reason: '' };
+    }
+
+    function getAllAlerts() {
+      const tasks = appState.data?.tasks || [];
+      const alerts = [];
+      tasks.forEach(task => {
+        const res = evaluateTaskAlert(task);
+        if (res.level !== 'ok') {
+          alerts.push({ task, level: res.level, reason: res.reason });
+        }
+      });
+      alerts.sort((a, b) => (a.level === 'danger' ? -1 : 1) - (b.level === 'danger' ? -1 : 1));
+      return alerts;
+    }
+
+    function updateAlertUI() {
+      const alerts = getAllAlerts();
+      const dangerCount = alerts.filter(a => a.level === 'danger').length;
+      const warningCount = alerts.filter(a => a.level === 'warning').length;
+      const total = alerts.length;
+
+      const badge = document.getElementById('headerAlertBadge');
+      const bell = document.getElementById('headerBellIcon');
+      if (badge) {
+        if (total > 0) {
+          badge.textContent = String(total);
+          badge.classList.remove('hidden');
+          badge.className = `absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full ${
+            dangerCount > 0 ? 'bg-rose-600' : 'bg-amber-500'
+          } text-white text-[10px] font-bold flex items-center justify-center shadow-xs border border-white`;
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      if (bell) {
+        bell.className = total > 0
+          ? `fa-solid fa-bell text-sm ${dangerCount > 0 ? 'text-rose-600' : 'text-amber-600'} animate-bell`
+          : 'fa-solid fa-bell text-sm text-slate-600';
+      }
+
+      const bar = document.getElementById('alertBannerBar');
+      const barText = document.getElementById('alertBannerText');
+      if (bar && barText) {
+        if (total > 0) {
+          bar.classList.remove('hidden');
+          bar.className = `px-3 py-1.5 sm:px-5 border-b flex items-center justify-between gap-2 shrink-0 cursor-pointer transition ${
+            dangerCount > 0
+              ? 'bg-rose-50 hover:bg-rose-100/80 border-rose-200 text-rose-800'
+              : 'bg-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'
+          }`;
+          barText.textContent = `遅延・超過 ${dangerCount}件 / 期限間近・段取り注意 ${warningCount}件（タップで確認）`;
+        } else {
+          bar.classList.add('hidden');
+        }
+      }
+
+      const filterCountEl = document.getElementById('alertFilterCount');
+      if (filterCountEl) {
+        filterCountEl.textContent = String(total);
+      }
+    }
+
+    function openAlertDrawer() {
+      const backdrop = document.getElementById('alertDrawerBackdrop');
+      const listEl = document.getElementById('alertDrawerList');
+      const subEl = document.getElementById('alertDrawerSubtitle');
+      if (!backdrop || !listEl) return;
+
+      const alerts = getAllAlerts();
+      if (subEl) {
+        subEl.textContent = `基準日 ${getTodayStr()} 時点の自動チェック結果（計 ${alerts.length} 件）`;
+      }
+
+      if (alerts.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 space-y-2">
+            <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-lg">
+              <i class="fa-solid fa-check"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-800">遅延・段取り漏れはありません</p>
+            <p class="text-xs text-slate-500">すべての工程がスケジュール通りに進行しています。</p>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = alerts.map(a => {
+          const isDanger = a.level === 'danger';
+          return `
+            <div onclick="closeAlertDrawer(); openTaskModal('${a.task.id}');"
+                 class="p-3 rounded-2xl border cursor-pointer transition ${
+                   isDanger
+                     ? 'bg-rose-50/70 hover:bg-rose-100/70 border-rose-200'
+                     : 'bg-amber-50/70 hover:bg-amber-100/70 border-amber-200'
+                 }">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  isDanger ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
+                }">
+                  ${isDanger ? '遅延・超過' : '期限間近・注意'}
+                </span>
+                <span class="text-[11px] font-mono text-slate-500">${a.task.start.slice(5)} 〜 ${a.task.end.slice(5)}</span>
+              </div>
+              <div class="font-bold text-xs sm:text-sm text-slate-900">${escapeHtml(a.task.name)}</div>
+              <p class="text-xs ${isDanger ? 'text-rose-700' : 'text-amber-800'} mt-1 font-medium">${escapeHtml(a.reason)}</p>
+              <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                <span>担当: ${escapeHtml(a.task.assignee || '未定')} / 進捗 ${a.task.progress}%</span>
+                <span class="text-blue-600 font-bold">編集・更新 ＞</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeAlertDrawer() {
+      const backdrop = document.getElementById('alertDrawerBackdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function activateAlertFilterFromDrawer() {
+      closeAlertDrawer();
+      appState.alertOnly = true;
+      updateAlertFilterButtonUI();
+      renderAll();
+    }
+
+    // =========================================================================
+    // 6. ビュー切替 & フィルター & シミュレーション基準日
+    // =========================================================================
+    function switchView(viewName) {
+      appState.currentView = viewName;
+      const views = ['gantt', 'checklist', 'table', 'form'];
+      views.forEach(v => {
+        const panel = document.getElementById(`${v}ViewPanel`);
+        const tab = document.getElementById(`tab${v.charAt(0).toUpperCase() + v.slice(1)}Btn`);
+        if (panel) panel.classList.toggle('hidden', v !== viewName);
+        if (tab) {
+          if (v === viewName) {
+            tab.className = 'flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-white text-blue-600 shadow-xs transition flex items-center justify-center gap-1 whitespace-nowrap';
+          } else {
+            tab.className = 'flex-1 py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1 whitespace-nowrap';
+          }
+        }
+      });
+      renderAll();
+    }
+
+    function toggleAlertOnlyFilter() {
+      appState.alertOnly = !appState.alertOnly;
+      updateAlertFilterButtonUI();
+      renderAll();
+    }
+
+    function updateAlertFilterButtonUI() {
+      const btn = document.getElementById('alertOnlyFilterBtn');
+      if (!btn) return;
+      if (appState.alertOnly) {
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white border border-rose-600 shadow-xs transition flex items-center gap-1';
+      } else {
+        btn.className = 'shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition flex items-center gap-1';
+      }
+    }
+
+    function applyFilters() {
+      const sel = document.getElementById('assigneeFilterSelect');
+      if (sel) appState.selectedAssignee = sel.value;
+      renderAll();
+    }
+
+    function getFilteredTasks() {
+      const tasks = appState.data?.tasks || [];
+      return tasks.filter(t => {
+        if (appState.selectedPhase !== 'ALL' && t.phase !== appState.selectedPhase) return false;
+        if (appState.selectedAssignee !== 'ALL' && !(t.assignee || '').includes(appState.selectedAssignee)) return false;
+        if (appState.alertOnly && evaluateTaskAlert(t).level === 'ok') return false;
+        return true;
+      });
+    }
+
+    function shiftSimDate(delta) {
+      appState.simDateOffset += delta;
+      renderAll();
+      scrollToToday(true);
+    }
+
+    function resetSimDate() {
+      appState.simDateOffset = 0;
+      renderAll();
+      scrollToToday(true);
+      showToast('基準日を本日に戻しました');
+    }
+
+    function focusUrgentTask() {
+      const alerts = getAllAlerts();
+      if (alerts.length > 0) {
+        openTaskModal(alerts[0].task.id);
+        return;
+      }
+      const nextTask = (appState.data?.tasks || []).find(t => t.status !== 'done');
+      if (nextTask) {
+        openTaskModal(nextTask.id);
+      }
+    }
+
+    // =========================================================================
+    // 7. ヘッダー＆全体進捗サマリー更新
+    // =========================================================================
+    function updateHeaderAndSummary() {
+      const today = getTodayStr();
+      const isSim = appState.simDateOffset !== 0;
+
+      const metaEl = document.getElementById('headerProjectMeta');
+      if (metaEl && appState.data) {
+        metaEl.textContent = `${appState.data.managerInfo || ''} / 基準日: ${today}${isSim ? ' (検証中)' : ''}`;
+      }
+
+      const simLabel = document.getElementById('simCurrentDateLabel');
+      const simReset = document.getElementById('simResetBtn');
+      if (simLabel) {
+        simLabel.textContent = isSim ? `${today} (+${appState.simDateOffset}日)` : `${today} (本日)`;
+      }
+      if (simReset) {
+        simReset.classList.toggle('hidden', !isSim);
+      }
+
+      const tasks = appState.data?.tasks || [];
+      const totalTasks = tasks.length;
+      const doneTasks = tasks.filter(t => t.status === 'done').length;
+      const avgPct = totalTasks > 0
+        ? Math.round(tasks.reduce((sum, t) => sum + Number(t.progress || 0), 0) / totalTasks)
+        : 0;
+
+      const pctEl = document.getElementById('overallProgressText');
+      const countEl = document.getElementById('overallTaskCountText');
+      const barEl = document.getElementById('overallProgressBar');
+      if (pctEl) pctEl.textContent = `${avgPct}%`;
+      if (countEl) countEl.textContent = `(${doneTasks}/${totalTasks}工程)`;
+      if (barEl) barEl.style.width = `${avgPct}%`;
+
+      let totalChecks = 0;
+      let doneChecks = 0;
+      tasks.forEach(t => {
+        const list = Array.isArray(t.checklist) ? t.checklist : [];
+        totalChecks += list.length;
+        doneChecks += list.filter(c => c.done).length;
+      });
+      const chkSummaryEl = document.getElementById('checklistSummaryText');
+      if (chkSummaryEl) {
+        chkSummaryEl.textContent = `${doneChecks}/${totalChecks}件完了`;
+      }
+
+      const nextTask = tasks.find(t => t.status !== 'done');
+      const nextNameEl = document.getElementById('nextUrgentTaskName');
+      if (nextNameEl) {
+        nextNameEl.textContent = nextTask ? `${nextTask.name} (${nextTask.end.slice(5)}迄)` : '全工程完了！';
+      }
+    }
+
+    function renderAll() {
+      if (!appState.data) {
+        appState.data = createDefaultProjectData('proj_default');
+      }
+      renderProjectSelector();
+      updateHeaderAndSummary();
+      updateAlertUI();
+      if (appState.currentView === 'gantt') {
+        renderGanttView();
+      } else if (appState.currentView === 'checklist') {
+        renderChecklistView();
+      } else if (appState.currentView === 'table') {
+        renderTableView();
+      } else if (appState.currentView === 'form') {
+        renderQuickFormView();
+      }
+    }
+
+    // =========================================================================
+    // 9. ガントチャート描画
+    // =========================================================================
+    function getTimelineBounds() {
+      const tasks = appState.data?.tasks || [];
+      const today = getTodayStr();
+      if (tasks.length === 0) {
+        return { minDate: addDays(today, -7), maxDate: addDays(today, 21) };
+      }
+      let minD = tasks[0].start;
+      let maxD = tasks[0].end;
+      tasks.forEach(t => {
+        if (t.start < minD) minD = t.start;
+        if (t.end > maxD) maxD = t.end;
+      });
+      if (today < minD) minD = today;
+      if (today > maxD) maxD = today;
+      return {
+        minDate: addDays(minD, -3),
+        maxDate: addDays(maxD, 5)
+      };
+    }
+
+    function changeDayWidth(delta) {
+      appState.dayWidth = Math.max(28, Math.min(72, appState.dayWidth + delta));
+      renderGanttView();
+    }
+
+    function scrollToToday(smooth = true) {
+      const container = document.getElementById('ganttScrollContainer');
+      if (!container) return;
+      const { minDate } = getTimelineBounds();
+      const today = getTodayStr();
+      const offsetDays = diffDays(minDate, today);
+      const targetX = Math.max(0, offsetDays * appState.dayWidth - container.clientWidth * 0.28);
+      container.scrollTo({ left: targetX, behavior: smooth ? 'smooth' : 'auto' });
+    }
+
+    function renderGanttView() {
+      const headerRow = document.getElementById('ganttTimelineHeader');
+      const rowsBody = document.getElementById('ganttRowsBody');
+      const emptyEl = document.getElementById('ganttEmptyState');
+      if (!headerRow || !rowsBody) return;
+
+      const tasks = getFilteredTasks();
+      if (tasks.length === 0) {
+        rowsBody.innerHTML = '';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      const { minDate, maxDate } = getTimelineBounds();
+      const totalDays = diffDays(minDate, maxDate) + 1;
+      const dayW = appState.dayWidth;
+      const today = getTodayStr();
+      const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+
+      let headerCellsHtml = '';
+      for (let i = 0; i < totalDays; i++) {
+        const dStr = addDays(minDate, i);
+        const dObj = parseDate(dStr);
+        const dow = dObj.getDay();
+        const isToday = dStr === today;
+        const isSun = dow === 0;
+        const isSat = dow === 6;
+        const bgClass = isToday
+          ? 'bg-rose-600 text-white'
+          : isSun
+          ? 'bg-rose-50/70 text-rose-600'
+          : isSat
+          ? 'bg-sky-50/70 text-sky-600'
+          : 'bg-slate-50 text-slate-600';
+
+        headerCellsHtml += `
+          <div style="width:${dayW}px" class="shrink-0 border-r border-slate-200/80 flex flex-col items-center justify-center py-1 text-[10px] leading-tight ${bgClass}">
+            <span class="font-bold">${dObj.getMonth() + 1}/${dObj.getDate()}</span>
+            <span class="text-[9px] opacity-85">${weekdays[dow]}</span>
+          </div>
+        `;
+      }
+      headerRow.innerHTML = headerCellsHtml;
+
+      let rowsHtml = '';
+      let currentPhase = null;
+
+      tasks.forEach(task => {
+        const phaseMeta = PHASES[task.phase] || PHASES.phase3;
+        if (task.phase !== currentPhase) {
+          currentPhase = task.phase;
+          rowsHtml += `
+            <div class="flex bg-slate-100/95 border-b border-slate-200 text-[11px] font-bold text-slate-700">
+              <div class="w-40 sm:w-56 md:w-64 shrink-0 sticky-col px-2.5 py-1.5 flex items-center gap-1.5 border-r border-slate-200 ${phaseMeta.badgeBg}">
+                <span class="w-2 h-2 rounded-full ${phaseMeta.dotColor}"></span>
+                <span class="truncate ${phaseMeta.textColor}">${escapeHtml(phaseMeta.label)}</span>
+              </div>
+              <div style="width:${totalDays * dayW}px" class="shrink-0 py-1.5 px-2 text-[10px] text-slate-400">
+                ${escapeHtml(phaseMeta.short)}フェーズ
+              </div>
+            </div>
+          `;
+        }
+
+        const alertInfo = evaluateTaskAlert(task);
+        const startOffset = diffDays(minDate, task.start);
+        const spanDays = Math.max(1, diffDays(task.start, task.end) + 1);
+        const barLeft = startOffset * dayW + 3;
+        const barWidth = Math.max(18, spanDays * dayW - 6);
+        const checks = Array.isArray(task.checklist) ? task.checklist : [];
+        const doneChecks = checks.filter(c => c.done).length;
+
+        const barColorClass = task.status === 'done'
+          ? 'bg-emerald-500'
+          : alertInfo.level === 'danger'
+          ? 'bg-rose-500'
+          : alertInfo.level === 'warning'
+          ? 'bg-amber-500'
+          : phaseMeta.barColor;
+
+        const todayOffset = diffDays(minDate, today);
+        const todayLineHtml = (todayOffset >= 0 && todayOffset < totalDays)
+          ? `<div style="left:${todayOffset * dayW + dayW / 2}px" class="absolute top-0 bottom-0 w-0.5 bg-rose-500/75 pointer-events-none z-10"></div>`
+          : '';
+
+        rowsHtml += `
+          <div class="flex border-b border-slate-200/80 hover:bg-blue-50/30 transition group">
+            <div onclick="openTaskModal('${task.id}')"
+                 class="w-40 sm:w-56 md:w-64 shrink-0 sticky-col bg-white group-hover:bg-blue-50/40 px-2.5 py-2 border-r border-slate-200 cursor-pointer flex items-center justify-between gap-1.5">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1">
+                  ${alertInfo.level === 'danger' ? '<span class="w-2 h-2 rounded-full bg-rose-600 shrink-0" title="遅延・超過"></span>' : ''}
+                  ${alertInfo.level === 'warning' ? '<span class="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="期限間近・注意"></span>' : ''}
+                  <span class="text-xs font-bold ${task.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800'} truncate">
+                    ${escapeHtml(task.name)}
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500">
+                  <span class="truncate">${escapeHtml(task.assignee || '未定')}</span>
+                  ${checks.length > 0 ? `<span class="px-1 rounded bg-slate-100 text-slate-600 font-mono">${doneChecks}/${checks.length}</span>` : ''}
+                </div>
+              </div>
+              <span class="text-[10px] font-bold font-mono ${task.status === 'done' ? 'text-emerald-600' : 'text-slate-500'} shrink-0">
+                ${task.progress}%
+              </span>
+            </div>
+
+            <div style="width:${totalDays * dayW}; background-size:${dayW}px 100%" class="shrink-0 relative h-12 flex items-center bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px)]">
+              ${todayLineHtml}
+              <div onclick="openTaskModal('${task.id}')"
+                   style="left:${barLeft}px; width:${barWidth}px"
+                   class="gantt-bar absolute h-7 rounded-lg ${barColorClass} text-white shadow-xs flex items-center px-2 cursor-pointer overflow-hidden z-20">
+                <div style="width:${task.progress}%" class="absolute inset-y-0 left-0 bg-black/15 pointer-events-none"></div>
+                <span class="relative text-[10px] font-bold truncate drop-shadow-xs">
+                  ${task.status === 'done' ? '✓ ' : ''}${escapeHtml(task.name)}
+                </span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+
+      rowsBody.innerHTML = rowsHtml;
+    }
+
+    // =========================================================================
+    // 10. 段取りチェックリストビュー描画
+    // =========================================================================
+    function renderChecklistView() {
+      const container = document.getElementById('checklistContainer');
+      if (!container) return;
+      const tasks = getFilteredTasks();
+      if (tasks.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-slate-400 text-sm">条件に一致する工程・段取りがありません</div>`;
+        return;
+      }
+
+      container.innerHTML = tasks.map(task => {
+        const phaseMeta = PHASES[task.phase] || PHASES.phase3;
+        const alertInfo = evaluateTaskAlert(task);
+        const checks = Array.isArray(task.checklist) ? task.checklist : [];
+        const isDone = task.status === 'done';
+
+        return `
+          <div class="bg-white rounded-2xl border ${alertInfo.level === 'danger' ? 'border-rose-300' : alertInfo.level === 'warning' ? 'border-amber-300' : 'border-slate-200'} p-3.5 shadow-2xs space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <button onclick="toggleTaskDoneQuick('${task.id}')"
+                        class="mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition ${
+                          isDone ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 bg-white hover:border-blue-500'
+                        }">
+                  ${isDone ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
+                </button>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${phaseMeta.badgeBg} ${phaseMeta.textColor}">
+                      ${escapeHtml(phaseMeta.short)}
+                    </span>
+                    <span class="text-[11px] font-mono text-slate-500">${task.start.slice(5)} 〜 ${task.end.slice(5)}</span>
+                    <span class="text-[11px] text-slate-600 font-semibold">担当: ${escapeHtml(task.assignee || '未定')}</span>
+                  </div>
+                  <h3 onclick="openTaskModal('${task.id}')" class="text-sm font-bold ${isDone ? 'line-through text-slate-400' : 'text-slate-900'} cursor-pointer">
+                    ${escapeHtml(task.name)}
+                  </h3>
+                </div>
+              </div>
+              <button onclick="openTaskModal('${task.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">
+                編集
+              </button>
+            </div>
+
+            ${alertInfo.level !== 'ok' ? `
+              <div class="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+                alertInfo.level === 'danger' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
+              }">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>${escapeHtml(alertInfo.reason)}</span>
+              </div>
+            ` : ''}
+
+            ${checks.length > 0 ? `
+              <div class="pl-8 space-y-1.5">
+                ${checks.map(chk => `
+                  <label onclick="toggleInlineCheckItem('${task.id}', '${chk.id}')"
+                         class="flex items-start gap-2 p-2 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                    <span class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                      chk.done ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300 bg-white'
+                    }">
+                      ${chk.done ? '<i class="fa-solid fa-check text-[9px]"></i>' : ''}
+                    </span>
+                    <span class="text-xs ${chk.done ? 'line-through text-slate-400' : 'text-slate-700'} leading-snug">${escapeHtml(chk.text)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            ${task.memo ? `
+              <p class="pl-8 text-[11px] text-slate-500 flex items-start gap-1">
+                <i class="fa-regular fa-note-sticky mt-0.5 text-slate-400"></i>
+                <span>${escapeHtml(task.memo)}</span>
+              </p>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleInlineCheckItem(taskId, checkId) {
+      const task = appState.data?.tasks?.find(t => t.id === taskId);
+      if (!task || !Array.isArray(task.checklist)) return;
+      const item = task.checklist.find(c => c.id === checkId);
+      if (!item) return;
+
+      item.done = !item.done;
+      const doneCount = task.checklist.filter(c => c.done).length;
+      const pct = Math.round((doneCount / task.checklist.length) * 100);
+      task.progress = pct;
+      if (pct === 100) {
+        task.status = 'done';
+      } else if (pct > 0 && task.status === 'not_started') {
+        task.status = 'in_progress';
+      } else if (pct < 100 && task.status === 'done') {
+        task.status = 'in_progress';
+      }
+      saveToStorage();
+      renderAll();
+    }
+
+    // =========================================================================
+    // 11. 一覧表ビュー＆スプレッドシート用コピー
+    // =========================================================================
+    function renderTableView() {
+      const tbody = document.getElementById('masterTableBody');
+      if (!tbody) return;
+      const tasks = getFilteredTasks();
+
+      tbody.innerHTML = tasks.map(task => {
+        const phaseMeta = PHASES[task.phase] || PHASES.phase3;
+        const alertInfo = evaluateTaskAlert(task);
+        const checks = Array.isArray(task.checklist) ? task.checklist : [];
+        const doneChecks = checks.filter(c => c.done).length;
+        const statusMeta = STATUS_LABELS[task.status] || STATUS_LABELS.not_started;
+
+        const alertBadge = alertInfo.level === 'danger'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">遅延・超過</span>'
+          : alertInfo.level === 'warning'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">注意</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">正常</span>';
+
+        return `
+          <tr onclick="openTaskModal('${task.id}')" class="hover:bg-blue-50/50 cursor-pointer transition">
+            <td class="px-3 py-2.5 whitespace-nowrap">${alertBadge}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${phaseMeta.badgeBg} ${phaseMeta.textColor}">${escapeHtml(phaseMeta.short)}</span>
+            </td>
+            <td class="px-3 py-2.5">
+              <div class="font-bold text-slate-900">${escapeHtml(task.name)}</div>
+              ${checks.length > 0 ? `<div class="text-[10px] text-slate-500 mt-0.5 truncate max-w-[260px]">段取り: ${checks.map(c => (c.done ? '☑' : '☐') + c.text).join(' / ')}</div>` : ''}
+            </td>
+            <td class="px-3 py-2.5 whitespace-nowrap text-slate-700">${escapeHtml(task.assignee || '-')}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap font-mono text-slate-600">${task.start} 〜 ${task.end}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${statusMeta.bg} ${statusMeta.text}">${statusMeta.label} (${task.progress}%)</span>
+            </td>
+            <td class="px-3 py-2.5 whitespace-nowrap font-mono text-slate-700">${checks.length > 0 ? `${doneChecks}/${checks.length}件` : '-'}</td>
+            <td class="px-3 py-2.5 text-slate-500 max-w-[200px] truncate">${escapeHtml(task.memo || '')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function copySheetFormattedTsv() {
+      const tasks = appState.data?.tasks || [];
+      const header = ['判定', 'フェーズ', '工程名', '担当', '開始日', '完了日', 'ステータス', '進捗率', '段取り達成', '現場メモ'].join('\t');
+      const rows = tasks.map(t => {
+        const alert = evaluateTaskAlert(t);
+        const checks = t.checklist || [];
+        const doneC = checks.filter(c => c.done).length;
+        const phaseLabel = (PHASES[t.phase] || PHASES.phase3).short;
+        const stLabel = (STATUS_LABELS[t.status] || STATUS_LABELS.not_started).label;
+        return [
+          alert.level === 'danger' ? '遅延・超過' : alert.level === 'warning' ? '注意' : '正常',
+          phaseLabel,
+          t.name,
+          t.assignee,
+          t.start,
+          t.end,
+          stLabel,
+          `${t.progress}%`,
+          `${doneC}/${checks.length}`,
+          (t.memo || '').replace(/\n/g, ' ')
+        ].join('\t');
+      });
+      copyTextToClipboard([header, ...rows].join('\n'), 'スプレッドシート貼付用データをコピーしました！');
+    }
+
+    // =========================================================================
+    // 12. 進捗入力フォーム＆Googleフォーム/スプレッドシート連携
+    // =========================================================================
+    function loadGoogleSyncSettings() {
+      try {
+        const raw = localStorage.getItem(GOOGLE_SYNC_KEY);
+        if (raw) {
+          appState.googleSync = { ...appState.googleSync, ...JSON.parse(raw) };
+        }
+      } catch (e) {
+        console.warn('Google sync settings load error:', e);
+      }
+    }
+
+    function saveGoogleSyncSettings() {
+      try {
+        localStorage.setItem(GOOGLE_SYNC_KEY, JSON.stringify(appState.googleSync));
+      } catch (e) {
+        console.warn('Google sync settings save error:', e);
+      }
+    }
+
+    function renderQuickFormView() {
+      const tasks = appState.data?.tasks || [];
+      const extractedEl = document.getElementById('extractedSetupList');
+      const selectEl = document.getElementById('quickFormTaskSelect');
+
+      const pendingTasks = tasks.filter(t => t.status !== 'done');
+      if (extractedEl) {
+        if (pendingTasks.length === 0) {
+          extractedEl.innerHTML = `<p class="text-xs text-emerald-700 font-bold py-2">すべての工程・段取りが完了しています！</p>`;
+        } else {
+          extractedEl.innerHTML = pendingTasks.slice(0, 6).map(t => {
+            const alert = evaluateTaskAlert(t);
+            const badge = alert.level === 'danger'
+              ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">遅延</span>'
+              : alert.level === 'warning'
+              ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">注意</span>'
+              : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">予定</span>';
+            return `
+              <button type="button" onclick="selectTaskInQuickForm('${t.id}')"
+                      class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/40 transition flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    ${badge}
+                    <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(t.name)}</span>
+                  </div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">期限: ${t.end} / 担当: ${escapeHtml(t.assignee)}</div>
+                </div>
+                <span class="text-xs font-bold text-blue-600 shrink-0">入力 ＞</span>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+
+      if (selectEl) {
+        const prevVal = selectEl.value;
+        selectEl.innerHTML = tasks.map(t => `
+          <option value="${t.id}">${t.status === 'done' ? '✓ ' : ''}${escapeHtml(t.name)} (${t.start.slice(5)}〜${t.end.slice(5)})</option>
+        `).join('');
+        if (prevVal && tasks.some(t => t.id === prevVal)) {
+          selectEl.value = prevVal;
+        } else if (pendingTasks.length > 0) {
+          selectEl.value = pendingTasks[0].id;
+        }
+        onQuickFormTaskChange();
+      }
+
+      const formUrlIn = document.getElementById('googleFormUrlInput');
+      const sheetUrlIn = document.getElementById('googleSheetUrlInput');
+      const gasUrlIn = document.getElementById('gasWebAppUrlInput');
+      const emailIn = document.getElementById('alertEmailInput');
+      const openFormBtn = document.getElementById('openGoogleFormBtn');
+      const openSheetBtn = document.getElementById('openGoogleSheetBtn');
+      const syncText = document.getElementById('googleSyncStatusText');
+
+      if (formUrlIn) formUrlIn.value = appState.googleSync.formUrl || '';
+      if (sheetUrlIn) sheetUrlIn.value = appState.googleSync.sheetUrl || '';
+      if (gasUrlIn) gasUrlIn.value = appState.googleSync.gasWebAppUrl || '';
+      if (emailIn) emailIn.value = appState.googleSync.alertEmail || '';
+      if (openFormBtn) openFormBtn.href = appState.googleSync.formUrl || 'https://docs.google.com/forms/';
+      if (openSheetBtn) openSheetBtn.href = appState.googleSync.sheetUrl || 'https://docs.google.com/spreadsheets/';
+      if (syncText) {
+        syncText.textContent = appState.googleSync.gasWebAppUrl
+          ? `連携中 (${appState.googleSync.lastSyncedAt || '送信待機'})`
+          : '未設定（アプリ単体でも動作中）';
+      }
+
+      renderQuickReportLogList();
+    }
+
+    function selectTaskInQuickForm(taskId) {
+      const sel = document.getElementById('quickFormTaskSelect');
+      if (sel) {
+        sel.value = taskId;
+        onQuickFormTaskChange();
+        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function onQuickFormTaskChange() {
+      const sel = document.getElementById('quickFormTaskSelect');
+      const checksBox = document.getElementById('quickFormChecklists');
+      const progRange = document.getElementById('quickFormProgressRange');
+      const progVal = document.getElementById('quickFormProgressValue');
+      const statusSel = document.getElementById('quickFormStatusSelect');
+      const memoIn = document.getElementById('quickFormMemoInput');
+
+      const task = appState.data?.tasks?.find(t => t.id === sel?.value);
+      if (!task) return;
+
+      if (progRange) progRange.value = task.progress;
+      if (progVal) progVal.textContent = `${task.progress}%`;
+      if (statusSel) statusSel.value = task.status;
+      if (memoIn) memoIn.value = task.memo || '';
+
+      if (checksBox) {
+        const checks = task.checklist || [];
+        if (checks.length === 0) {
+          checksBox.innerHTML = `<p class="text-xs text-slate-400">この工程に登録された段取り小項目はありません。</p>`;
+        } else {
+          checksBox.innerHTML = checks.map(c => `
+            <label class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input type="checkbox" data-quick-chk-id="${c.id}" ${c.done ? 'checked' : ''} class="w-4 h-4 rounded text-blue-600" />
+              <span class="text-xs text-slate-800">${escapeHtml(c.text)}</span>
+            </label>
+          `).join('');
+        }
+      }
+    }
+
+    async function submitQuickProgressForm() {
+      const sel = document.getElementById('quickFormTaskSelect');
+      const task = appState.data?.tasks?.find(t => t.id === sel?.value);
+      if (!task) return;
+
+      const prog = Number(document.getElementById('quickFormProgressRange')?.value || 0);
+      const status = document.getElementById('quickFormStatusSelect')?.value || 'in_progress';
+      const memo = document.getElementById('quickFormMemoInput')?.value || '';
+
+      const chkInputs = document.querySelectorAll('[data-quick-chk-id]');
+      chkInputs.forEach(inp => {
+        const id = inp.getAttribute('data-quick-chk-id');
+        const item = (task.checklist || []).find(c => c.id === id);
+        if (item) item.done = inp.checked;
+      });
+
+      task.progress = status === 'done' ? 100 : prog;
+      task.status = task.progress === 100 ? 'done' : status;
+      task.memo = memo;
+
+      await saveToStorage();
+
+      const alertInfo = evaluateTaskAlert(task);
+      const logEntry = {
+        time: new Date().toLocaleString('ja-JP', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+        projectName: appState.data.projectName,
+        taskName: task.name,
+        progress: task.progress,
+        status: (STATUS_LABELS[task.status] || STATUS_LABELS.not_started).label,
+        alert: alertInfo.level !== 'ok' ? alertInfo.reason : '正常'
+      };
+      appState.googleSync.reportLogs = [logEntry, ...(appState.googleSync.reportLogs || [])].slice(0, 15);
+      appState.googleSync.lastSyncedAt = logEntry.time;
+      saveGoogleSyncSettings();
+
+      if (appState.googleSync.gasWebAppUrl) {
+        try {
+          await fetch(appState.googleSync.gasWebAppUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'submitProgress',
+              alertEmail: appState.googleSync.alertEmail,
+              projectName: appState.data.projectName,
+              task,
+              allTasks: appState.data.tasks,
+              alerts: getAllAlerts().map(a => ({ name: a.task.name, level: a.level, reason: a.reason }))
+            })
+          });
+        } catch (err) {
+          console.warn('GAS sync post error:', err);
+        }
+      }
+
+      renderAll();
+      showToast(`「${task.name}」の進捗（${task.progress}%）を更新・共有しました！`);
+    }
+
+    function renderQuickReportLogList() {
+      const box = document.getElementById('quickReportLogList');
+      if (!box) return;
+      const logs = appState.googleSync.reportLogs || [];
+      if (logs.length === 0) {
+        box.innerHTML = `<p class="text-xs text-slate-400">まだ送信履歴はありません。</p>`;
+        return;
+      }
+      box.innerHTML = logs.map(l => `
+        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-800 truncate">${escapeHtml(l.taskName)} (${l.progress}%)</div>
+            <div class="text-[10px] text-slate-500">${escapeHtml(l.time)} / ${escapeHtml(l.status)}</div>
+          </div>
+          <span class="text-[10px] font-bold ${l.alert === '正常' ? 'text-emerald-600' : 'text-rose-600'} shrink-0">
+            ${l.alert === '正常' ? '✓ 正常' : '⚠ アラート'}
+          </span>
+        </div>
+      `).join('');
+    }
+
+    function saveGoogleSyncFromUI() {
+      appState.googleSync.formUrl = document.getElementById('googleFormUrlInput')?.value.trim() || '';
+      appState.googleSync.sheetUrl = document.getElementById('googleSheetUrlInput')?.value.trim() || '';
+      appState.googleSync.gasWebAppUrl = document.getElementById('gasWebAppUrlInput')?.value.trim() || '';
+      appState.googleSync.alertEmail = document.getElementById('alertEmailInput')?.value.trim() || '';
+      saveGoogleSyncSettings();
+      renderQuickFormView();
+      showToast('Googleフォーム・スプレッドシート連携設定を保存しました');
+    }
+
+    async function pullFromGoogleSheet() {
+      if (!appState.googleSync.gasWebAppUrl) {
+        showToast('先に「GAS WebアプリURL」を入力して保存してください', true);
+        return;
+      }
+      try {
+        const res = await fetch(`${appState.googleSync.gasWebAppUrl}?action=getTasks`);
+        const json = await res.json();
+        if (json && Array.isArray(json.tasks)) {
+          appState.data.tasks = json.tasks;
+          await saveToStorage();
+          renderAll();
+          showToast('スプレッドシートから最新進捗を取り込みました');
+        } else {
+          showToast('シートに有効な工程データが見つかりませんでした', true);
+        }
+      } catch (e) {
+        showToast('シートからの読込に失敗しました（URLと公開設定を確認）', true);
+      }
+    }
+
+    function toggleGasCodeBox() {
+      const box = document.getElementById('gasCodeContainer');
+      const pre = document.getElementById('gasCodePre');
+      if (!box || !pre) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        pre.textContent = getGeneratedGasCode();
+      }
+    }
+
+    function copyGasScriptCode() {
+      copyTextToClipboard(getGeneratedGasCode(), 'Google Apps Scriptコードをコピーしました！');
+    }
+
+    function getGeneratedGasCode() {
+      return `// リフォーム工程・段取り管理 自動連携＆抜け漏れアラートGAS
+function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var logSheet = ss.getSheetByName('進捗報告ログ') || ss.insertSheet('進捗報告ログ');
+  if (logSheet.getLastRow() === 0) {
+    logSheet.appendRow(['日時', '案件名', '工程名', '担当', '進捗率', 'ステータス', '現場メモ']);
+  }
+  var data = JSON.parse(e.postData.contents);
+  var t = data.task || {};
+  logSheet.appendRow([new Date(), data.projectName, t.name, t.assignee, t.progress + '%', t.status, t.memo || '']);
+
+  if (data.alertEmail && data.alerts && data.alerts.length > 0) {
+    var body = '【リフォーム工程アラート通知】\\n案件: ' + data.projectName + '\\n\\n';
+    data.alerts.forEach(function(a) { body += '・' + a.name + ' : ' + a.reason + '\\n'; });
+    MailApp.sendEmail(data.alertEmail, '【要確認】リフォーム段取り・遅延アラート (' + data.alerts.length + '件)', body);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}`;
+    }
+
+    // =========================================================================
+    // 13. 工程詳細モーダル & 案件設定モーダル & エクスポート
+    // =========================================================================
+    function openTaskModal(taskId = null) {
+      const isNew = !taskId;
+      const task = isNew ? null : appState.data?.tasks?.find(t => t.id === taskId);
+      const today = getTodayStr();
+
+      document.getElementById('modalTitle').textContent = isNew ? '新規工程・段取りの追加' : '工程・段取りの編集';
+      document.getElementById('editTaskId').value = task ? task.id : '';
+      document.getElementById('editTaskPhase').value = task ? task.phase : 'phase3';
+      document.getElementById('editTaskName').value = task ? task.name : '';
+      document.getElementById('editTaskAssignee').value = task ? task.assignee : '監督';
+      document.getElementById('editTaskStart').value = task ? task.start : today;
+      document.getElementById('editTaskEnd').value = task ? task.end : addDays(today, 1);
+      document.getElementById('editTaskStatus').value = task ? task.status : 'not_started';
+      document.getElementById('editTaskProgress').value = task ? task.progress : 0;
+      document.getElementById('editProgressLabel').textContent = `${task ? task.progress : 0}%`;
+      document.getElementById('editTaskMemo').value = task ? (task.memo || '') : '';
+      document.getElementById('cascadeShiftCheckbox').checked = false;
+
+      const delBtn = document.getElementById('deleteTaskBtn');
+      if (delBtn) delBtn.classList.toggle('hidden', isNew);
+
+      appState.modalChecklistTemp = task && Array.isArray(task.checklist)
+        ? task.checklist.map(c => ({ ...c }))
+        : [];
+      renderModalChecklist();
+      updateModalDuration();
+
+      document.getElementById('taskModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeTaskModal() {
+      document.getElementById('taskModalBackdrop').classList.add('hidden');
+    }
+
+    function closeTaskModalOnBackdrop(e) {
+      if (e.target === e.currentTarget) closeTaskModal();
+    }
+
+    function updateModalDuration() {
+      const s = document.getElementById('editTaskStart').value;
+      const e = document.getElementById('editTaskEnd').value;
+      const badge = document.getElementById('editDurationBadge');
+      if (!s || !e || !badge) return;
+      const d = diffDays(s, e) + 1;
+      badge.textContent = d >= 1 ? `工期: ${d}日間` : '※終了日を確認';
+    }
+
+    function shiftModalDates(delta) {
+      const sEl = document.getElementById('editTaskStart');
+      const eEl = document.getElementById('editTaskEnd');
+      if (!sEl.value || !eEl.value) return;
+      sEl.value = addDays(sEl.value, delta);
+      eEl.value = addDays(eEl.value, delta);
+      updateModalDuration();
+
+      if (document.getElementById('cascadeShiftCheckbox').checked) {
+        const currentId = document.getElementById('editTaskId').value;
+        const tasks = appState.data?.tasks || [];
+        const idx = tasks.findIndex(t => t.id === currentId);
+        if (idx >= 0) {
+          for (let i = idx + 1; i < tasks.length; i++) {
+            tasks[i].start = addDays(tasks[i].start, delta);
+            tasks[i].end = addDays(tasks[i].end, delta);
+          }
+          showToast(`後続の ${tasks.length - idx - 1} 工程も ${delta > 0 ? '+' : ''}${delta}日 連動しました`);
+        }
+      }
+    }
+
+    function onProgressSlide(val) {
+      const num = Number(val);
+      document.getElementById('editProgressLabel').textContent = `${num}%`;
+      const stEl = document.getElementById('editTaskStatus');
+      if (num === 100) stEl.value = 'done';
+      else if (num > 0 && stEl.value === 'not_started') stEl.value = 'in_progress';
+      else if (num === 0 && stEl.value === 'done') stEl.value = 'not_started';
+    }
+
+    function syncStatusWithProgress() {
+      const st = document.getElementById('editTaskStatus').value;
+      const range = document.getElementById('editTaskProgress');
+      const label = document.getElementById('editProgressLabel');
+      if (st === 'done') {
+        range.value = 100;
+        label.textContent = '100%';
+      } else if (st === 'not_started') {
+        range.value = 0;
+        label.textContent = '0%';
+      }
+    }
+
+    function renderModalChecklist() {
+      const listEl = document.getElementById('modalChecklistItems');
+      if (!listEl) return;
+      listEl.innerHTML = appState.modalChecklistTemp.map((item, idx) => `
+        <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+          <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleModalCheckItem(${idx})" class="w-4 h-4 rounded text-blue-600" />
+          <span class="text-xs flex-1 ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.text)}</span>
+          <button type="button" onclick="removeModalCheckItem(${idx})" class="text-slate-400 hover:text-rose-600 p-1">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function toggleModalCheckItem(idx) {
+      if (!appState.modalChecklistTemp[idx]) return;
+      appState.modalChecklistTemp[idx].done = !appState.modalChecklistTemp[idx].done;
+      renderModalChecklist();
+    }
+
+    function removeModalCheckItem(idx) {
+      appState.modalChecklistTemp.splice(idx, 1);
+      renderModalChecklist();
+    }
+
+    function addChecklistItem() {
+      const inp = document.getElementById('newChecklistInput');
+      const text = inp?.value.trim();
+      if (!text) return;
+      appState.modalChecklistTemp.push({
+        id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        done: false
+      });
+      inp.value = '';
+      renderModalChecklist();
+    }
+
+    async function saveTaskFromModal() {
+      const name = document.getElementById('editTaskName').value.trim();
+      if (!name) {
+        showToast('工程・段取り名を入力してください', true);
+        return;
+      }
+      const start = document.getElementById('editTaskStart').value;
+      const end = document.getElementById('editTaskEnd').value;
+      if (!start || !end || end < start) {
+        showToast('完了予定日は開始日以降に設定してください', true);
+        return;
+      }
+
+      const id = document.getElementById('editTaskId').value;
+      const payload = {
+        id: id || `t_${Date.now()}`,
+        phase: document.getElementById('editTaskPhase').value,
+        name,
+        assignee: document.getElementById('editTaskAssignee').value.trim() || '監督',
+        start,
+        end,
+        status: document.getElementById('editTaskStatus').value,
+        progress: Number(document.getElementById('editTaskProgress').value || 0),
+        memo: document.getElementById('editTaskMemo').value.trim(),
+        checklist: appState.modalChecklistTemp
+      };
+
+      const tasks = appState.data.tasks;
+      const existingIdx = tasks.findIndex(t => t.id === id);
+      if (existingIdx >= 0) {
+        tasks[existingIdx] = payload;
+      } else {
+        tasks.push(payload);
+      }
+
+      await saveToStorage();
+      closeTaskModal();
+      renderAll();
+      showToast('工程を保存しました');
+    }
+
+    function deleteCurrentTask() {
+      const id = document.getElementById('editTaskId').value;
+      if (!id) return;
+      openConfirmDialog('工程の削除', 'この工程を削除してもよろしいですか？', async () => {
+        appState.data.tasks = appState.data.tasks.filter(t => t.id !== id);
+        await saveToStorage();
+        closeTaskModal();
+        renderAll();
+        showToast('工程を削除しました');
+      });
+    }
+
+    function openProjectModal() {
+      if (!appState.data) return;
+      document.getElementById('projectNameInput').value = appState.data.projectName || '';
+      document.getElementById('projectManagerInput').value = appState.data.managerInfo || '';
+      const phase3Task = (appState.data.tasks || []).find(t => t.phase === 'phase3');
+      document.getElementById('bulkStartDateInput').value = phase3Task ? phase3Task.start : getTodayStr();
+      document.getElementById('projectModalBackdrop').classList.remove('hidden');
+    }
+
+    function closeProjectModal() {
+      document.getElementById('projectModalBackdrop').classList.add('hidden');
+    }
+
+    async function saveProjectSettings() {
+      const name = document.getElementById('projectNameInput').value.trim();
+      if (!name) {
+        showToast('案件名を入力してください', true);
+        return;
+      }
+      appState.data.projectName = name;
+      appState.data.managerInfo = document.getElementById('projectManagerInput').value.trim();
+      await saveToStorage();
+      closeProjectModal();
+      renderAll();
+      showToast('案件設定を保存しました');
+    }
+
+    async function rescheduleByConstructionStart() {
+      const newStart = document.getElementById('bulkStartDateInput').value;
+      if (!newStart) return;
+      const tasks = appState.data?.tasks || [];
+      const baseTask = tasks.find(t => t.phase === 'phase3') || tasks[0];
+      if (!baseTask) return;
+      const delta = diffDays(baseTask.start, newStart);
+      tasks.forEach(t => {
+        t.start = addDays(t.start, delta);
+        t.end = addDays(t.end, delta);
+      });
+      await saveToStorage();
+      closeProjectModal();
+      renderAll();
+      setTimeout(() => scrollToToday(true), 60);
+      showToast(`全工程を ${delta >= 0 ? '+' : ''}${delta}日 再計算しました`);
+    }
+
+    function confirmResetTemplate() {
+      openConfirmDialog(
+        '標準テンプレートへ初期化',
+        '現在の工程を初期テンプレート（17工程）に戻しますか？',
+        async () => {
+          const fresh = createDefaultProjectData(appState.activeProjectId);
+          fresh.projectName = appState.data.projectName;
+          fresh.managerInfo = appState.data.managerInfo;
+          appState.data = fresh;
+          await saveToStorage();
+          closeProjectModal();
+          renderAll();
+          showToast('標準テンプレートに初期化しました');
+        }
+      );
+    }
+
+    function exportCSV() {
+      const tasks = appState.data?.tasks || [];
+      const lines = [
+        ['フェーズ', '工程名', '担当', '開始日', '完了日', 'ステータス', '進捗率', 'メモ'].join(','),
+        ...tasks.map(t => [
+          `"${(PHASES[t.phase] || PHASES.phase3).short}"`,
+          `"${(t.name || '').replace(/"/g, '""')}"`,
+          `"${(t.assignee || '').replace(/"/g, '""')}"`,
+          t.start,
+          t.end,
+          `"${(STATUS_LABELS[t.status] || STATUS_LABELS.not_started).label}"`,
+          t.progress,
+          `"${(t.memo || '').replace(/"/g, '""')}"`
+        ].join(','))
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${appState.data.projectName || 'renovation'}_gantt.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(appState.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${appState.data.projectName || 'renovation'}_backup.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadManual(type) {
+      const isDetailed = type === 'detailed';
+      const fileName = isDetailed
+        ? 'リフォーム工程管理アプリ_使い方マニュアル_詳細版.md'
+        : 'リフォーム工程管理アプリ_使い方マニュアル_簡易版.md';
+
+      const simpleContent = `# 📱 リフォーム現場 工程・段取り管理
+## 使い方クイックガイド【簡易版】
+
+スマホ1台で「今日の段取り確認」と「進捗報告」が30秒で完了します！
+
+### ① 現場の案件を選ぶ
+- 画面一番上の「案件名（プルダウン）」をタップして、自分の担当現場を選びます。
+
+### ② 今日の工程と段取りを確認する
+- 「工程表」タブ: 横にスワイプして全体のスケジュールを確認します（赤い縦線が今日です）。
+- 「段取り」タブ: やるべき事前準備がリストで出ます。終わった項目の四角枠をタップすると完了チェックが付きます。
+
+### ③ 現場から進捗を報告する（2通りの方法）
+- 方法A（アプリから直接入力）
+  1. 上部タブの「進捗入力」をタップ
+  2. 報告する工程を選び、完了した段取りにチェックを入れる
+  3. 「進捗を反映」をタップ（クラウド同期設定済みの場合は同期されます）
+- 方法B（Googleフォームから入力）
+  - 「進捗入力」タブ ＞「Googleフォームを開く」から入力すると、回答スプレッドシートへ自動記録されます。
+
+### ④ 赤・オレンジの表示が出たら？（アラート）
+- 期限遅れや段取りの抜け漏れがあると、画面上部に赤い通知バーが出ます。
+- 通知バーをタップすると該当工程が一覧で表示されるので、状況を確認して進捗を更新してください。
+`;
+
+      const detailedContent = `# リフォーム工事 段取り・工程管理ガントチャート
+## 📘 使い方マニュアル【詳細版：管理者・初期設定・連携ガイド】
+
+### 1. アプリの全体構成（4つの画面モード）
+- 工程表: ガントチャート表示（全体の流れ・工期の重なり・今日の位置を視覚的に確認）
+- 段取り: チェックリスト表示（現場で各工程の小項目を1つずつ消化）
+- 一覧表: 表形式の一覧・出力（スプレッドシート貼付用コピー・CSV出力）
+- 進捗入力: 抜き出された未完了段取りの進捗報告、Googleフォーム・シート連携設定
+
+### 2. 複数案件の作成・切り替え・リアルタイム共有
+- 新規案件作成: ヘッダー上部の「📁＋」ボタンから案件名と着工日を入力すると全17工程が自動計算されます。
+- 案件切り替え: ヘッダー左上の案件名ドロップダウンから複数現場をワンタップ切替できます。
+- クラウド同期: クラウド同期設定とアクセス権限が正しく設定されている場合に同期されます。端末保存モードでは他の端末と同期されません。
+
+### 3. 進捗アラート（抜け・漏れ自動検知）
+- 遅延・超過（赤）: 完了予定日超過、または開始予定日を過ぎて未着手の工程
+- 期限間近・注意（オレンジ）: 本日/明日期限の未完了工程、「要確認・承認待ち」、工期中なのに段取りチェック0件の工程
+
+### 4. Googleフォーム自動生成＆自動連携GASコード
+スプレッドシートの「拡張機能 ＞ Apps Script」に貼り付けて createRenovationForm を1回実行すると、質問項目付きGoogleフォームとシート連携が自動生成されます。
+
+function createRenovationForm() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var form = FormApp.create('【現場報告】リフォーム工程・段取り進捗フォーム');
+  form.addTextItem().setTitle('案件名・お施主様名').setRequired(true);
+  form.addListItem().setTitle('工程フェーズ')
+    .setChoiceValues(['① 事前打合せ・現地調査', '② 資材発注・着工前段取り', '③ 解体・設備・木工工事', '④ 内装・器具・美装仕上げ', '⑤ 完了検査・お引渡し']).setRequired(true);
+  form.addTextItem().setTitle('報告する工程名').setRequired(true);
+  form.addTextItem().setTitle('担当者・業者名').setRequired(true);
+  form.addScaleItem().setTitle('現在の進捗率（1=20%, 5=100%完了）').setBounds(1, 5).setRequired(true);
+  form.addMultipleChoiceItem().setTitle('段取り・事前確認の抜け漏れはありませんか？')
+    .setChoiceValues(['すべて完了・問題なし', '一部未完了あり（明日以降対応）', '要確認・監督の判断待ち（アラート通知）']).setRequired(true);
+  form.addParagraphTextItem().setTitle('現場報告メモ・引き継ぎ事項');
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+  Logger.log('GoogleフォームURL: ' + form.getPublishedUrl());
+  Logger.log('スプレッドシートURL: ' + ss.getUrl());
+}
+`;
+
+      const content = isDetailed ? detailedContent : simpleContent;
+      const blob = new Blob(['\uFEFF' + content], { type: 'text/markdown;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`${isDetailed ? '詳細版' : '簡易版'}マニュアルをダウンロードしました`);
+    }
+
+    // =========================================================================
+    // 14. トースト通知 & 確認ダイアログ
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toastMessage');
+      const textEl = document.getElementById('toastText');
+      if (!toast || !textEl) return;
+
+      textEl.textContent = message;
+      toast.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl flex items-center gap-2 transition-all duration-300 pointer-events-none ${
+        isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
+      }`;
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-4');
+      });
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 2800);
+    }
+
+    function openConfirmDialog(title, desc, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmDesc').textContent = desc;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.onclick = () => {
+        closeConfirmDialog();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+      document.getElementById('confirmDialogBackdrop').classList.remove('hidden');
+    }
+
+    function closeConfirmDialog() {
+      document.getElementById('confirmDialogBackdrop').classList.add('hidden');
+    }
+
+    Object.assign(window, {
+      handleStaffLogin,
+      handleStaffLogout,
+      toggleFirebaseConfigSetup,
+      openFirebaseSettingsFromModal,
+      saveFirebaseConfigFromUI,
+      enterOfflineDemoMode,
+      switchActiveProject,
+      openNewProjectDialog,
+      closeNewProjectDialog,
+      createNewProjectSubmit,
+      confirmDeleteCurrentProject,
+      openProjectModal,
+      closeProjectModal,
+      saveProjectSettings,
+      rescheduleByConstructionStart,
+      confirmResetTemplate,
+      exportCSV,
+      exportJSON,
+      downloadManual,
+      openAlertDrawer,
+      closeAlertDrawer,
+      activateAlertFilterFromDrawer,
+      scrollToToday,
+      shiftSimDate,
+      resetSimDate,
+      focusUrgentTask,
+      switchView,
+      toggleAlertOnlyFilter,
+      applyFilters,
+      selectPhaseFilter,
+      openTaskModal,
+      closeTaskModal,
+      closeTaskModalOnBackdrop,
+      updateModalDuration,
+      shiftModalDates,
+      onProgressSlide,
+      syncStatusWithProgress,
+      toggleModalCheckItem,
+      removeModalCheckItem,
+      addChecklistItem,
+      saveTaskFromModal,
+      deleteCurrentTask,
+      changeDayWidth,
+      toggleTaskDoneQuick,
+      toggleInlineCheckItem,
+      copySheetFormattedTsv,
+      selectTaskInQuickForm,
+      onQuickFormTaskChange,
+      submitQuickProgressForm,
+      saveGoogleSyncFromUI,
+      pullFromGoogleSheet,
+      toggleGasCodeBox,
+      copyGasScriptCode,
+      closeConfirmDialog
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
